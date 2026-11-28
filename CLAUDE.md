@@ -112,3 +112,10 @@ pnpm rename         # rename the project safely (package.json name, manifest, re
 
 - `src/styles/global.css` — the `/* @inject-color-tokens */` marker is replaced at build time; do not edit the generated block
 - `dist/` — build output, git-ignored
+
+## Project rules (moved from the global Claude file, 2026-11-29)
+
+- Spacing between elements only with `gap` (no margin/space-* stacking).
+- Pre-PR checklist includes `pnpm check:contrast`.
+- No staging branch: PRs go to `main`, merged only with "Squash and merge".
+- Never add a custom `changelog-sections` to `release-please-config.json`.
