@@ -168,6 +168,17 @@ Other details:
 - **Changing the browsers:** edit `E2E_PR_BROWSERS` / `E2E_FULL_BROWSERS` at the top of `.github/workflows/ci.yml` — the only place they are defined.
 - The Playwright browser cache key uses the installed Playwright version (resolved from `pnpm-lock.yaml`) and the browser name; the pnpm store is cached via `actions/setup-node`.
 
+### CI billing exception
+
+When GitHub Actions cannot start because of a billing problem (a spending limit or failed payments), the required `CI gate` cannot turn green, yet the change may still have to ship. This is a narrow, maintainer-approved exception, not a way around failing checks.
+
+- **When it applies:** only when every failing check run on the PR's head commit carries the billing annotation ("spending limit" / "payments have failed"). A failing test, an unknown failure, a missing annotation or a still-running check never qualifies.
+- **What must be true locally:** every check the CI would require for _this_ PR passes on the exact commit being merged — lint, type-check, unit tests, build and Chromium e2e, plus Firefox + WebKit and Lighthouse where the change's classification asks for them (the same `relevant_files` / `classify` functions in `ci.yml`, read from the file, so CI and local cannot drift). Results are reused only when the content hash **and** the environment (OS, Node major, Playwright version) match; a failure invalidates the stored result; only missing or invalid checks re-run.
+- **If a required check cannot run locally** (missing browser, port 4321 busy), the procedure stops and puts the gap in front of the maintainer; nothing is downloaded or skipped silently.
+- **The summary** names the verified commit, each result (passed now / reused / failed / not required) and the real local-vs-CI differences (OS, Node version, Playwright, the CI testing the merge result while local tests the PR head). The skipped CI is shown as **not run**, never as passed — no status is faked.
+- **Merging** happens only after the maintainer has seen the results and explicitly approved; it is never automatic, whatever the PR type. Publishing is a separate decision under the project's own rules, and is followed by a short smoke check of the deployed version.
+- **GitHub protection stays on.** The ruleset **Protect main** (pull request required, `CI gate` required, no deletion, no force push) has no bypass. The exception needs one: a **repository admin bypass with mode "Pull requests only"** — usable solely when merging a PR, still blocked for direct pushes, recorded in the audit log. Alternatives, in order of preference: (1) that PR-only admin bypass (recommended); (2) fix the billing problem or raise the spending limit; (3) temporarily relaxing the ruleset — **not** done automatically, it removes the protection for everything.
+
 ## Security headers and Content-Security-Policy
 
 - **CSP** is on by default (`security.csp` in `astro.config.mjs`). Astro hashes every bundled script and style and emits the policy as a `<meta>` tag, so it is **only active in `pnpm build` / `pnpm preview`** — `pnpm dev` does not enforce it. Check a CSP change against a production build, with the browser console open; `tests/e2e/csp.spec.ts` loads each page from the build and fails on any CSP violation.
