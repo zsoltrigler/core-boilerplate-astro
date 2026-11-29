@@ -1,13 +1,22 @@
 # CI pipeline — economical by default (private downstream repos pay for Actions minutes).
 #
 # What runs where:
-#   - Pull request:  lint, type-check, unit tests, build and e2e on Chromium only.
-#                    Draft PRs are skipped until "ready for review". Lighthouse CI does
-#                    NOT run on PRs unless the PR carries the `lighthouse` label.
+#   - Pull request:  lint, type-check, unit tests, build and e2e on Chromium (always, for
+#                    any PR that changes app code or behaviour). Draft PRs are skipped
+#                    until "ready for review" (a draft cannot be merged anyway).
+#                    The change set escalates it automatically: a browser-dependent
+#                    change (src/, public/, e2e specs, Playwright or Astro config) adds
+#                    Firefox and WebKit; a change in what Lighthouse audits (src/,
+#                    public/, Astro config, .lighthouserc.cjs) adds Lighthouse CI.
 #   - Push to main:  the same, with the full browser matrix (Chromium, Firefox, WebKit)
-#                    and Lighthouse CI.
-#   - A PR labelled `full-e2e`: the full browser matrix. A PR labelled `lighthouse`:
-#     Lighthouse CI. A manual `workflow_dispatch` run: both.
+#                    and Lighthouse CI (the broad check stays on main).
+#   - Labels `full-e2e` / `lighthouse` force the full matrix / Lighthouse on a PR even
+#     when the paths would not (manual override). A manual `workflow_dispatch` run: both.
+#   - "CI gate" (last job): the ONE required check for merging. It fails when any
+#     required job failed, was cancelled or is missing, stays pending while any is
+#     running, and its summary tells apart "passed" from "skipped (reason)".
+#     Results belong to the commit the run was started for: a new push (e.g. an
+#     automatic fix) starts a new run and the old results no longer count.
 #   - Release PR (`release-please--*` branch that only bumps the version files):
 #     nothing runs — the code was already fully tested by the push to main it
 #     was built from, and the next push to main tests the merge result.
@@ -71,6 +80,7 @@ jobs:
       run: ${{ steps.changes.outputs.run }}
       matrix: ${{ steps.changes.outputs.matrix }}
       lighthouse: ${{ steps.changes.outputs.lighthouse }}
+      reason: ${{ steps.changes.outputs.reason }}
 
     steps:
       # * Decides (1) whether anything CI-relevant changed, (2) which e2e browsers
@@ -88,6 +98,7 @@ jobs:
           run=true
           matrix="$E2E_FULL_BROWSERS"
           lighthouse=true
+          reason="full checks"
           if [ "$EVENT" = "pull_request" ]; then
             matrix="$E2E_PR_BROWSERS"
             lighthouse=false
@@ -102,7 +113,13 @@ jobs:
               /^(docs|research_notes|reports|references)\// { next }
               /\.md$/ && !/^(src|public)\// { next }
               NF { print }')
-            [ -z "$relevant" ] && run=false
+            [ -z "$relevant" ] && { run=false; reason="docs-only change (no app code or behaviour)"; }
+            # * Escalate by path (tests excluded: unit specs do not touch the browser).
+            #   Browser-dependent code -> Firefox + WebKit; audited by Lighthouse -> Lighthouse CI.
+            browser_dep=$(printf '%s\n' "$relevant" | grep -E '^(src/|public/|tests/e2e/|playwright\.config\.ts$|astro\.config\.mjs$)' | grep -vE '\.test\.(ts|js)$' || true)
+            lighthouse_dep=$(printf '%s\n' "$relevant" | grep -E '^(src/|public/|astro\.config\.mjs$|\.lighthouserc\.cjs$)' | grep -vE '\.test\.(ts|js)$' || true)
+            [ -n "$browser_dep" ] && matrix="$E2E_FULL_BROWSERS"
+            [ -n "$lighthouse_dep" ] && lighthouse=true
             # * Release PR: skipped only if it touches nothing but the version files
             #   AND the package.json diff is nothing but the "version" line. The
             #   branch name alone is attacker-controllable (fork PRs), so it is
@@ -114,7 +131,7 @@ jobs:
                   extra=$(gh api --paginate "repos/${{ github.repository }}/pulls/$PR_NUMBER/files" \
                     --jq '.[] | select(.filename=="package.json") | .patch' \
                     | grep -E '^[+-]' | grep -vE '^[+-][[:space:]]*"version":' || true)
-                  [ -z "$extra" ] && run=false
+                  [ -z "$extra" ] && { run=false; reason="release PR (version bump only)"; }
                 fi
                 ;;
             esac
@@ -122,6 +139,7 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "lighthouse=$lighthouse" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
         if: steps.changes.outputs.run == 'true'
@@ -301,3 +319,59 @@ jobs:
       # * playwright.config.ts's webServer previews the downloaded dist/ — no build here.
       - name: Run Playwright tests
         run: pnpm test:e2e:ci --project=${{ matrix.browser }}
+
+  # * The single required status check for merging into main. It aggregates the
+  #   build, e2e (every matrix leg) and Lighthouse jobs, so branch protection does not
+  #   depend on matrix-leg names that change with the browser list. A skipped job
+  #   passes a required check by itself, so this job makes the decision explicit:
+  #     - build must succeed; when CI is relevant, e2e must succeed;
+  #     - Lighthouse must succeed when it was required, and must be skipped otherwise;
+  #     - failure, cancellation or a missing result stops the merge (non-zero exit);
+  #     - the summary lists each check as passed, skipped (with the reason) or failed.
+  #   Same `if` as the build job, so drafts and unrelated label events skip it too.
+  gate:
+    name: CI gate
+    needs: [build, lighthouse, e2e]
+    if: >-
+      always() && (github.event_name != 'pull_request' ||
+      (github.event.pull_request.draft == false &&
+      (github.event.action != 'labeled' || github.event.label.name == 'full-e2e' || github.event.label.name == 'lighthouse')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Evaluate required checks
+        env:
+          BUILD: ${{ needs.build.result }}
+          E2E: ${{ needs.e2e.result }}
+          LIGHTHOUSE: ${{ needs.lighthouse.result }}
+          RUN: ${{ needs.build.outputs.run }}
+          LH_REQUIRED: ${{ needs.build.outputs.lighthouse }}
+          MATRIX: ${{ needs.build.outputs.matrix }}
+          REASON: ${{ needs.build.outputs.reason }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          fail=0
+          row() { echo "| $1 | $2 |" >> "$GITHUB_STEP_SUMMARY"; }
+          {
+            echo "### CI gate — commit \`${SHA:0:7}\`"
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$BUILD" != success ]; then
+            row "Lint, type-check, unit tests, build" "❌ $BUILD"; fail=1
+          elif [ "$RUN" = true ]; then
+            row "Lint, type-check, unit tests, build" "✅ passed"
+            if [ "$E2E" = success ]; then row "End-to-end tests ($MATRIX)" "✅ passed"
+            else row "End-to-end tests ($MATRIX)" "❌ $E2E"; fail=1; fi
+            if [ "$LH_REQUIRED" = true ]; then
+              if [ "$LIGHTHOUSE" = success ]; then row "Lighthouse CI" "✅ passed"
+              else row "Lighthouse CI" "❌ $LIGHTHOUSE"; fail=1; fi
+            else row "Lighthouse CI" "⏭️ skipped — not required for this change"; fi
+          elif [ "$RUN" = false ]; then
+            row "All checks" "⏭️ skipped — $REASON"
+            [ "$E2E" = skipped ] && [ "$LIGHTHOUSE" = skipped ] || { row "Unexpected jobs" "❌ e2e=$E2E lighthouse=$LIGHTHOUSE"; fail=1; }
+          else
+            row "Change detection" "❌ no result (missing required output)"; fail=1
+          fi
+          [ "$fail" = 0 ] || { echo "::error::A required check failed, was cancelled or is missing."; exit 1; }

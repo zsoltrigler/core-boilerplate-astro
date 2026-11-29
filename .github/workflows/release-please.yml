@@ -6,7 +6,7 @@
 # How it works:
 #   1. Every push to main updates the pending Release PR with new changelog entries.
 #   2. This workflow enables GitHub auto-merge on that PR — it merges itself as
-#      soon as the required "Type check & build" status check passes (see branch
+#      soon as the required "CI gate" status check passes (see branch
 #      protection on main), with no human click needed.
 #   3. Version bump follows Conventional Commits, per release-please's own
 #      default behavior (release-please-config.json has no changelog-sections
@@ -23,7 +23,7 @@
 #
 # ! Requires a RELEASE_PLEASE_TOKEN repo secret (a PAT with Contents + Pull
 #   requests write access). PRs opened AND merged with the default GITHUB_TOKEN
-#   do not trigger other workflows (incl. the "Type check & build" CI check this
+#   do not trigger other workflows (incl. the "CI gate" CI check this
 #   auto-merge waits on, and — just as importantly — the next Release Please run
 #   that actually creates the GitHub Release/tag once the release commit lands
 #   on main) — see https://github.com/googleapis/release-please-action#other-actions-on-release-please-prs.
@@ -59,7 +59,7 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      # * Requires branch protection on main with "Type check & build" as a
+      # * Requires branch protection on main with "CI gate" as a
       #   required status check, and allow_auto_merge enabled on the repo —
       #   otherwise this merges immediately without waiting for CI.
       # ! --repo is required — this job never checks out the git repo (release-please
