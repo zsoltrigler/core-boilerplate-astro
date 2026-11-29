@@ -112,10 +112,16 @@ jobs:
             # * Fetched first on its own: if the API call fails the step fails (CI
             #   runs) instead of an empty list silently skipping CI.
             files=$(gh api --paginate "repos/${{ github.repository }}/pulls/$PR_NUMBER/files" --jq '.[].filename')
-            relevant=$(printf '%s\n' "$files" | awk '
-              /^(docs|research_notes|reports|references)\// { next }
-              /\.md$/ && !/^(src|public)\// { next }
-              NF { print }')
+            # * Single source for "what counts as code": the local billing-exception
+            #   verification (ship/ci-local.sh) reads this function and `classify` below
+            #   straight from this file, so CI and local never drift apart.
+            relevant_files() {
+              awk '
+                /^(docs|research_notes|reports|references)\// { next }
+                /\.md$/ && !/^(src|public)\// { next }
+                NF { print }'
+            }
+            relevant=$(printf '%s\n' "$files" | relevant_files)
             [ -z "$relevant" ] && { run=false; reason="docs-only change (no app code or behaviour)"; }
             # * Escalate by what a change actually affects, not by folder. Each file gets
             #   one class (first match wins): B = engine-dependent rendering/behaviour
