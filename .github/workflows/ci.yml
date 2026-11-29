@@ -4,10 +4,11 @@
 #   - Pull request:  lint, type-check, unit tests, build and e2e on Chromium (always, for
 #                    any PR that changes app code or behaviour). Draft PRs are skipped
 #                    until "ready for review" (a draft cannot be merged anyway).
-#                    The change set escalates it automatically: a browser-dependent
-#                    change (src/, public/, e2e specs, Playwright or Astro config) adds
-#                    Firefox and WebKit; a change in what Lighthouse audits (src/,
-#                    public/, Astro config, .lighthouserc.cjs) adds Lighthouse CI.
+#                    The changed files escalate it by what they affect (see `classify`
+#                    in the changes step): engine-dependent rendering/behaviour adds
+#                    Firefox and WebKit, what Lighthouse audits adds Lighthouse CI.
+#                    Plain text, images, config/data and server-side code stay on
+#                    Chromium; an unclassifiable file is escalated and flagged.
 #   - Push to main:  the same, with the full browser matrix (Chromium, Firefox, WebKit)
 #                    and Lighthouse CI (the broad check stays on main).
 #   - Labels `full-e2e` / `lighthouse` force the full matrix / Lighthouse on a PR even
@@ -81,6 +82,7 @@ jobs:
       matrix: ${{ steps.changes.outputs.matrix }}
       lighthouse: ${{ steps.changes.outputs.lighthouse }}
       reason: ${{ steps.changes.outputs.reason }}
+      classes: ${{ steps.changes.outputs.classes }}
 
     steps:
       # * Decides (1) whether anything CI-relevant changed, (2) which e2e browsers
@@ -99,6 +101,7 @@ jobs:
           matrix="$E2E_FULL_BROWSERS"
           lighthouse=true
           reason="full checks"
+          classes="push/manual run: full matrix and Lighthouse"
           if [ "$EVENT" = "pull_request" ]; then
             matrix="$E2E_PR_BROWSERS"
             lighthouse=false
@@ -114,12 +117,48 @@ jobs:
               /\.md$/ && !/^(src|public)\// { next }
               NF { print }')
             [ -z "$relevant" ] && { run=false; reason="docs-only change (no app code or behaviour)"; }
-            # * Escalate by path (tests excluded: unit specs do not touch the browser).
-            #   Browser-dependent code -> Firefox + WebKit; audited by Lighthouse -> Lighthouse CI.
-            browser_dep=$(printf '%s\n' "$relevant" | grep -E '^(src/|public/|tests/e2e/|playwright\.config\.ts$|astro\.config\.mjs$)' | grep -vE '\.test\.(ts|js)$' || true)
-            lighthouse_dep=$(printf '%s\n' "$relevant" | grep -E '^(src/|public/|astro\.config\.mjs$|\.lighthouserc\.cjs$)' | grep -vE '\.test\.(ts|js)$' || true)
-            [ -n "$browser_dep" ] && matrix="$E2E_FULL_BROWSERS"
-            [ -n "$lighthouse_dep" ] && lighthouse=true
+            # * Escalate by what a change actually affects, not by folder. Each file gets
+            #   one class (first match wins): B = engine-dependent rendering/behaviour
+            #   (adds Firefox + WebKit), L = what Lighthouse audits on the homepage
+            #   (adds Lighthouse CI), BL = both, none = Chromium e2e is enough (unit
+            #   specs, plain text/config/data, images, server-side code), U = cannot be
+            #   classified -> treated as BL and flagged, so an uncertain call is visible.
+            classify() {
+              case "$1" in
+                *.test.ts|*.test.js) echo none ;;
+                tests/e2e/*|playwright.config.ts) echo B ;;
+                astro.config.mjs) echo BL ;;
+                .lighthouserc.cjs|public/robots.txt) echo L ;;
+                src/layouts/*.astro|src/pages/*.astro|src/components/global/*|src/components/layout/*|src/components/sections/*|src/components/ui/*) echo BL ;;
+                src/pages/*.ts|src/middleware.ts|src/lib/security-headers.ts|src/actions/*|scripts/*) echo none ;;
+                src/config.ts|*.md|*.mdx|*.txt|*.json|*.yaml|*.yml|*.xml|*.webmanifest) echo none ;;
+                *.png|*.jpg|*.jpeg|*.webp|*.avif|*.gif|*.ico|*.svg) echo none ;;
+                src/*.astro|src/*.css|src/*.js|src/*.jsx|src/*.tsx|public/*.js|public/*.css) echo B ;;
+                src/*|public/*) echo U ;;
+                *) echo none ;;
+              esac
+            }
+            nb=0; nl=0; nu=0
+            {
+              echo "### CI scope — what the changed files affect"
+              echo "| File | Class | Effect |"
+              echo "| --- | --- | --- |"
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r f; do
+              [ -n "$f" ] || continue
+              c=$(classify "$f")
+              case "$c" in
+                B) nb=$((nb+1)); e="Firefox + WebKit" ;;
+                L) nl=$((nl+1)); e="Lighthouse" ;;
+                BL) nb=$((nb+1)); nl=$((nl+1)); e="Firefox + WebKit + Lighthouse" ;;
+                U) nb=$((nb+1)); nl=$((nl+1)); nu=$((nu+1)); e="⚠️ uncertain, treated as Firefox + WebKit + Lighthouse" ;;
+                *) e="Chromium e2e only" ;;
+              esac
+              echo "| \`$f\` | $c | $e |" >> "$GITHUB_STEP_SUMMARY"
+            done <<< "$relevant"
+            [ "$nb" -gt 0 ] && matrix="$E2E_FULL_BROWSERS"
+            [ "$nl" -gt 0 ] && lighthouse=true
+            classes="browser-dependent: $nb · Lighthouse-audited: $nl · uncertain: $nu"
             # * Release PR: skipped only if it touches nothing but the version files
             #   AND the package.json diff is nothing but the "version" line. The
             #   branch name alone is attacker-controllable (fork PRs), so it is
@@ -140,6 +179,7 @@ jobs:
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "lighthouse=$lighthouse" >> "$GITHUB_OUTPUT"
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          echo "classes=$classes" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
         if: steps.changes.outputs.run == 'true'
@@ -348,6 +388,7 @@ jobs:
           LH_REQUIRED: ${{ needs.build.outputs.lighthouse }}
           MATRIX: ${{ needs.build.outputs.matrix }}
           REASON: ${{ needs.build.outputs.reason }}
+          CLASSES: ${{ needs.build.outputs.classes }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           fail=0
@@ -357,6 +398,7 @@ jobs:
             echo "| Check | Result |"
             echo "| --- | --- |"
           } >> "$GITHUB_STEP_SUMMARY"
+          [ -z "$CLASSES" ] || echo "| Scope | $CLASSES |" >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$BUILD" != success ]; then
             row "Lint, type-check, unit tests, build" "❌ $BUILD"; fail=1
