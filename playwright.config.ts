@@ -13,7 +13,7 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   // * Serves an existing dist/ — it does not build. `pnpm test:e2e` builds first;
-  //   CI downloads the dist/ built once by the build-dist job. Keeping the build
+  //   CI builds once, earlier in the same job. Keeping the build
   //   out of this window means the timeout only covers server startup.
   webServer: {
     command: "pnpm preview",
