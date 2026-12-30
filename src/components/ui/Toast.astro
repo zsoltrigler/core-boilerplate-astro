@@ -5,25 +5,23 @@
 // * action: { label, onClick } renders a button that fires onClick and dismisses immediately.
 ---
 
+{/*
+  * popover="manual" puts the stack in the top layer. While a Modal/Drawer is open the
+    script moves it inside that dialog — everything outside a modal dialog is inert.
+*/}
+{/* dup-ok: a safe-area képlet a CLAUDE.md-ben előírt minta, a Drawer más tulajdonságon (pt) használja */}
 <div
   id="toast-container"
+  popover="manual"
   aria-live="polite"
   aria-atomic="false"
-  class="pointer-events-none fixed top-[calc(1rem+var(--safe-area-top))] left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2"
+  class="pointer-events-none fixed inset-auto top-[calc(1rem+var(--safe-area-top))] left-1/2 m-0 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2 overflow-visible border-0 bg-transparent p-0 open:flex"
 ></div>
 
 <script>
-  type ToastVariant = "info" | "success" | "warning" | "error"
+  import { DIALOG_CHANGE_EVENT } from "../../utils/dialog"
 
-  interface ToastOptions {
-    variant?: ToastVariant
-    duration?: number
-    /** Renders a button inside the toast — e.g. "Undo". Clicking it fires onClick and dismisses the toast immediately, bypassing the auto-dismiss timer. */
-    action?: {
-      label: string
-      onClick: () => void
-    }
-  }
+  type ToastVariant = NonNullable<ToastOptions["variant"]>
 
   // * astro-icon's <Icon> only resolves at build time — these toasts are inserted
   //   at runtime via plain DOM APIs, so the line-md SVG markup is embedded as a
@@ -47,15 +45,39 @@
     toast.style.opacity = "0"
     toast.style.transform = "translateY(-100%)"
     setTimeout(() => {
-      if (toast.isConnected) toast.remove()
+      const container = toast.parentElement
+      toast.remove()
+      if (container && !container.childElementCount) container.hidePopover?.()
     }, 300)
   }
+
+  const container = document.getElementById("toast-container")
+  const home = container?.parentElement
+
+  /** Keeps the stack usable: inside the topmost open Modal/Drawer, otherwise back home.
+   *  (Re)showing it also lifts it to the top of the top layer. */
+  function placeContainer() {
+    if (!container || !home) return
+    // * Ordered by opening, so a dialog stacked on another one wins.
+    openDialogs = openDialogs.filter((dialog) => dialog.open)
+    document
+      .querySelectorAll<HTMLDialogElement>("dialog[data-modal][open], dialog[data-drawer][open]")
+      .forEach((dialog) => {
+        if (!openDialogs.includes(dialog)) openDialogs.push(dialog)
+      })
+    const host = openDialogs.at(-1) ?? home
+    if (container.matches?.(":popover-open")) container.hidePopover()
+    if (container.parentElement !== host) host.appendChild(container)
+    if (container.childElementCount) container.showPopover?.()
+  }
+
+  let openDialogs: HTMLDialogElement[] = []
+  document.addEventListener(DIALOG_CHANGE_EVENT, placeContainer)
 
   function showToast(
     message: string,
     { variant = "info", duration = 4000, action }: ToastOptions = {}
   ) {
-    const container = document.getElementById("toast-container")
     if (!container) return
 
     const toast = document.createElement("div")
@@ -77,11 +99,35 @@
     toast.appendChild(iconWrapper)
     toast.appendChild(label)
 
-    // * Auto-dismiss after duration ms.
-    // ! isConnected guards against a stray timer firing on a toast whose
-    //   container (and possibly the whole page) is already gone — e.g. a
-    //   toast shown right before a View Transitions navigation away.
-    const dismissTimer = setTimeout(() => dismiss(toast), duration)
+    // * Auto-dismiss after `duration` ms of reading time: the clock stops while the
+    //   pointer or focus is on the toast (WCAG 2.2.1).
+    let remaining = duration
+    let startedAt = 0
+    let timer: number | undefined
+    let hovered = false
+    let focused = false
+
+    const pause = () => {
+      if (timer === undefined) return
+      window.clearTimeout(timer)
+      timer = undefined
+      remaining -= Date.now() - startedAt
+    }
+    const resume = () => {
+      if (hovered || focused || timer !== undefined) return
+      startedAt = Date.now()
+      timer = window.setTimeout(() => dismiss(toast), Math.max(remaining, 0))
+    }
+    const hold = (kind: "hover" | "focus", on: boolean) => {
+      if (kind === "hover") hovered = on
+      else focused = on
+      if (on) pause()
+      else resume()
+    }
+    toast.addEventListener("pointerenter", () => hold("hover", true))
+    toast.addEventListener("pointerleave", () => hold("hover", false))
+    toast.addEventListener("focusin", () => hold("focus", true))
+    toast.addEventListener("focusout", () => hold("focus", false))
 
     if (action) {
       const button = document.createElement("button")
@@ -89,16 +135,26 @@
       button.className =
         "ml-auto shrink-0 cursor-pointer font-semibold text-(--color-text-base) underline decoration-from-font underline-offset-2 hover:opacity-80"
       button.textContent = action.label
+      let done = false
       button.addEventListener("click", () => {
-        clearTimeout(dismissTimer)
-        action.onClick()
-        dismiss(toast)
+        // * The toast stays on screen while fading out — a second click must not repeat the action.
+        if (done) return
+        done = true
+        button.disabled = true
+        pause()
+        try {
+          action.onClick()
+        } finally {
+          dismiss(toast)
+        }
       })
       toast.appendChild(button)
     }
 
     container.appendChild(toast)
+    placeContainer()
+    resume()
   }
 
-  ;(window as unknown as Record<string, unknown>).toast = showToast
+  window.toast = showToast
 </script>

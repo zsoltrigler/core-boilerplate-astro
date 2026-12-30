@@ -22,6 +22,10 @@ interface ColorGroup {
   brandPrimary: string
   brandSecondary: string
   brandAccent: string
+  // * Brand colors used as text — optional, default to the brand color above.
+  brandPrimaryText?: string
+  brandSecondaryText?: string
+  brandAccentText?: string
   borderBase: string
   borderStrong: string
   overlay: string
@@ -76,7 +80,11 @@ export const COLORS: ColorGroup & { dark?: Partial<ColorGroup> } = {
     textMuted: "#a0aec0", // lightened to pass 4.5:1 on bgElevated dark (#334155)
     borderBase: "#334155",
     borderStrong: "#475569",
-    brandPrimary: "#5b5fef",
+    brandPrimary: "#595dee", // behind white text, hover state included
+    // * Lighter tints so brand-colored text stays readable on all three dark backgrounds.
+    brandPrimaryText: "#a5b4fc", // indigo-300
+    brandSecondaryText: "#c4b5fd", // violet-300
+    brandAccentText: "#22d3ee", // cyan-400
     // * Bright status colors for dark mode — high contrast on dark backgrounds.
     statusSuccess: "#22c55e", // green-500  — 7.83:1 on bgBase dark
     statusWarning: "#f59e0b", // amber-400  — 8.31:1 on bgBase dark

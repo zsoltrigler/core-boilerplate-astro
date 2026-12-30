@@ -31,6 +31,10 @@ const {
 
 const hasHeader = Boolean(title || Astro.slots.has("title"))
 const hasFooter = Astro.slots.has("footer")
+const titleId = `${id}-title`
+// * A caller-supplied aria-label / aria-labelledby wins over the heading.
+const labelledBy =
+  rest["aria-labelledby"] ?? (hasHeader && !rest["aria-label"] ? titleId : undefined)
 
 // * inset-block:0 in the <style> block below puts this dialog flush against
 //   the physical top/bottom edges, and against the physical left/right edge
@@ -50,7 +54,7 @@ const bodyBottomClass = hasFooter ? "pb-5" : "pb-[calc(1.25rem+var(--safe-area-b
 {/*
   * Usage: add data-drawer-open="<id>" to any button to open this drawer.
   * Close via the × button, backdrop click, or Escape.
-  * Other ways to open it (all share one openDrawer() in the script below):
+  * Behaviour shared with Modal lives in src/utils/dialog.ts. Other ways to open it:
   *   - openOnLoad prop → opens on page load (server-decided, e.g. after a PRG redirect).
   *   - document.dispatchEvent(new CustomEvent("drawer:open", { detail: { id } }))
   *     from any script; "drawer:close" closes it the same way.
@@ -68,6 +72,7 @@ const bodyBottomClass = hasFooter ? "pb-5" : "pb-[calc(1.25rem+var(--safe-area-b
   {...rest}
   id={id}
   data-drawer
+  aria-labelledby={labelledBy}
   data-side={side}
   data-open-on-load={openOnLoad ? "" : undefined}
   class={`w-full max-w-sm overflow-hidden border-0 bg-(--color-bg-base) p-0 shadow-2xl backdrop:bg-(--color-overlay)/60 backdrop:backdrop-blur-sm open:flex open:flex-col ${className}`}
@@ -77,7 +82,7 @@ const bodyBottomClass = hasFooter ? "pb-5" : "pb-[calc(1.25rem+var(--safe-area-b
       <div
         class={`flex shrink-0 items-center justify-between border-b border-(--color-border-base) pt-[calc(1rem+var(--safe-area-top))] pb-4 ${sideSafeAreaClass}`}
       >
-        <h2 class="text-lg font-semibold text-(--color-text-base)">
+        <h2 id={titleId} class="text-lg font-semibold text-(--color-text-base)">
           {Astro.slots.has("title") ? <slot name="title" /> : title}
         </h2>
 
@@ -187,59 +192,7 @@ const bodyBottomClass = hasFooter ? "pb-5" : "pb-[calc(1.25rem+var(--safe-area-b
 </style>
 
 <script>
-  // * Single open path — the trigger click, openOnLoad and the drawer:open event all call this.
-  function openDrawer(id: string) {
-    const drawer = document.getElementById(id) as HTMLDialogElement | null
-    if (!drawer || !drawer.matches("[data-drawer]") || drawer.open) return
+  import { initDialogs } from "../../utils/dialog"
 
-    drawer.showModal()
-    // ! showModal() does not lock body scroll by default — the page
-    //   behind stays scrollable via wheel/touch unless done manually.
-    document.documentElement.classList.add("overflow-hidden")
-  }
-
-  function closeDrawer(id: string) {
-    const drawer = document.getElementById(id) as HTMLDialogElement | null
-    if (drawer?.matches("[data-drawer]")) drawer.close()
-  }
-
-  function initDrawers() {
-    document.querySelectorAll<HTMLElement>("[data-drawer-open]").forEach((trigger) => {
-      trigger.addEventListener("click", () => openDrawer(trigger.dataset.drawerOpen!))
-    })
-
-    document.querySelectorAll<HTMLDialogElement>("[data-drawer]").forEach((drawer) => {
-      // * close() removes the `open` attribute — the CSS transition above
-      //   handles the exit animation and delays the actual close until it
-      //   finishes. No setTimeout needed.
-      drawer.querySelectorAll("[data-drawer-close]").forEach((btn) => {
-        btn.addEventListener("click", () => drawer.close())
-      })
-
-      // ! Backdrop click — clicking the native ::backdrop fires a click
-      //   event that targets the <dialog> element itself.
-      drawer.addEventListener("click", (e) => {
-        if (e.target === drawer) drawer.close()
-      })
-
-      // * The native "close" event fires however the dialog closes (the ×
-      //   button, backdrop click, or the browser's own ESC handling) — the
-      //   safest single place to unlock scroll.
-      drawer.addEventListener("close", () => {
-        document.documentElement.classList.remove("overflow-hidden")
-      })
-
-      if (drawer.hasAttribute("data-open-on-load")) openDrawer(drawer.id)
-    })
-
-    // * Programmatic API: document.dispatchEvent(new CustomEvent("drawer:open", { detail: { id } }))
-    document.addEventListener("drawer:open", (e) =>
-      openDrawer((e as CustomEvent<{ id: string }>).detail.id)
-    )
-    document.addEventListener("drawer:close", (e) =>
-      closeDrawer((e as CustomEvent<{ id: string }>).detail.id)
-    )
-  }
-
-  initDrawers()
+  initDialogs("drawer")
 </script>

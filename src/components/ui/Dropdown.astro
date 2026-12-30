@@ -73,8 +73,15 @@ const menuAlign = align === "right" ? "right-0" : "left-0"
 
       // * Wire ARIA attributes so the trigger announces its state to screen readers.
       const closeOnSelect = dropdown.dataset.dropdownCloseOnSelect !== "false"
-      trigger.setAttribute("aria-haspopup", closeOnSelect ? "true" : "dialog")
+      trigger.setAttribute("aria-haspopup", closeOnSelect ? "menu" : "dialog")
       trigger.setAttribute("aria-expanded", "false")
+
+      // * Menu mode only: links and buttons in the panel are the menu items.
+      const items = closeOnSelect
+        ? Array.from(menu.querySelectorAll<HTMLElement>("a[href], button:not(:disabled)"))
+        : []
+      items.forEach((item) => item.setAttribute("role", "menuitem"))
+      const focusItem = (index: number) => items.at(index % items.length)?.focus()
 
       function open() {
         document.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: dropdown }))
@@ -87,28 +94,52 @@ const menuAlign = align === "right" ? "right-0" : "left-0"
         trigger!.setAttribute("aria-expanded", "false")
       }
 
-      function toggle() {
-        if (menu!.hidden) open()
-        else close()
-      }
-
       trigger.addEventListener("click", (e) => {
         e.stopPropagation()
         // ! Safari/WebKit doesn't focus <button> on click (unlike Chrome/Firefox),
-        //   so without this, Escape's keydown listener below never receives the
-        //   event — its target stays <body>, which is outside `dropdown`.
+        //   so without this, keyboard handling after a click would start from <body>.
         trigger!.focus()
-        toggle()
+        if (!menu.hidden) return close()
+        open()
+        // * detail === 0 → opened with Enter/Space: move into the menu.
+        if (e.detail === 0 && items.length) focusItem(0)
+      })
+
+      dropdown.addEventListener("keydown", (e) => {
+        if (!items.length) return
+        const current = items.indexOf(document.activeElement as HTMLElement)
+
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault()
+          if (menu.hidden) open()
+          if (e.key === "ArrowDown") focusItem(current + 1)
+          else focusItem(current < 0 ? -1 : current - 1)
+        } else if (!menu.hidden && current >= 0 && (e.key === "Home" || e.key === "End")) {
+          e.preventDefault()
+          focusItem(e.key === "Home" ? 0 : -1)
+        } else if (current >= 0 && e.key === " " && items[current].tagName === "A") {
+          // * A menu item activates on Space; a plain link would scroll the page.
+          e.preventDefault()
+          items[current].click()
+        }
       })
 
       // ! Listens on document, not `dropdown`: Safari/WebKit doesn't focus a Checkbox
       //   on click either, so after toggling one the keydown target is <body> and a
       //   listener scoped to `dropdown` would never see Escape.
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && !menu.hidden) {
-          close()
-          trigger!.focus()
-        }
+        if (e.key !== "Escape" || menu.hidden) return
+        // * This Escape is used up: a surrounding <dialog> must stay open.
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+        trigger!.focus()
+      })
+
+      // * Tabbing out closes. relatedTarget is null for clicks on non-focusable
+      //   things — the outside-click listener handles those.
+      dropdown.addEventListener("focusout", (e) => {
+        if (e.relatedTarget && !dropdown.contains(e.relatedTarget as Node)) close()
       })
 
       document.addEventListener(OPEN_EVENT, (e) => {
@@ -121,7 +152,16 @@ const menuAlign = align === "right" ? "right-0" : "left-0"
 
       // ! Close when any item inside the menu is clicked — covers both <a> and buttons.
       //   Skipped for closeOnSelect={false} so form controls inside can be toggled repeatedly.
-      if (closeOnSelect) menu.addEventListener("click", () => close())
+      if (closeOnSelect) {
+        menu.addEventListener("click", () => {
+          // * Hiding the panel would drop focus to <body>; hand it back to the trigger
+          //   unless the item already moved it elsewhere (e.g. opened a Modal).
+          const focused = document.activeElement
+          const lost = !focused || focused === document.body || menu.contains(focused)
+          close()
+          if (lost) trigger!.focus({ preventScroll: true })
+        })
+      }
     })
   }
 

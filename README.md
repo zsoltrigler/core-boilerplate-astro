@@ -98,13 +98,16 @@ export const COLORS = {
   brandPrimary: "#4f46e5", // change this to your brand color
   // ... light mode tokens
   dark: {
-    brandPrimary: "#6366f1", // dark mode override
+    brandPrimary: "#595dee", // dark mode override
+    brandPrimaryText: "#a5b4fc", // brand-colored *text* on dark backgrounds
     // ...
   },
 }
 ```
 
-> **WCAG contrast check** — the build automatically warns you if any color combination fails AA contrast requirements. Fix the colors in `config.ts` and the warning disappears.
+Brand color used as text has its own token (`brandPrimaryText`, `brandSecondaryText`, `brandAccentText`, used as `text-(--color-brand-primary-text)`), because a color that works behind white text is too dark to read on a dark background. Unset, each one equals its brand color.
+
+> **WCAG contrast check** — the build automatically warns you if any color combination fails AA contrast requirements (both themes, brand-colored text and button hover included). Fix the colors in `config.ts` and the warning disappears.
 
 The `dark` key is entirely optional — see [Single-theme templates](#single-theme-templates-no-dark-mode) below. `COLORS.overlay` (defaults to `#000000`) controls the `Modal`/`Drawer` backdrop scrim, kept separate from the dark palette since it looks correct in both themes.
 
@@ -439,7 +442,9 @@ Keyboard-navigable tab panel. Each entry in `tabs` renders a named slot matching
 </Tabs>
 ```
 
-**Props:** `tabs` (array of `{ id, label }`) · `defaultTab`
+**Props:** `tabs` (array of `{ id, label }`) · `defaultTab` (an unknown id falls back to the first tab) · `variant` (underline | pill)
+
+Arrow keys, Home and End move between tabs; only the selected tab is in the Tab order. Several Tabs with the same ids can share a page — repeats get a numbered DOM id (`panel-specs-2`).
 
 > ⚠️ There's no compile-time check tying `tabs` to your slots — a typo'd or renamed `id` just renders an empty panel with no error. See [CONTRIBUTING.md](./CONTRIBUTING.md) for more on this.
 
@@ -459,7 +464,9 @@ Programmatic toast notifications. Add `<Toast />` once to your layout, then call
 window.toast("Saved!", { variant: "success", duration: 4000 })
 ```
 
-**`window.toast(message, options?)`:** `message` (string) · `options.variant` (info | success | warning | error, default info) · `options.duration` (ms, default 4000)
+**`window.toast(message, options?)`:** `message` (string) · `options.variant` (info | success | warning | error, default info) · `options.duration` (ms, default 4000) · `options.action` (`{ label, onClick }`, runs once)
+
+The countdown pauses while the toast is hovered or focused. While a `Modal` or `Drawer` is open, toasts are shown inside it, so they stay visible and clickable.
 
 ---
 
@@ -551,13 +558,15 @@ Edge-anchored sliding panel. Open it with `data-drawer-open="<id>"` on any trigg
 
 **Props:** `id` (required) · `title` · `side` (left | right) · `closeLabel` (aria-label for the × button, default `"Close drawer"`)
 
+`Modal` and `Drawer` are named by their title, return focus to the control that opened them, keep the page scroll-locked until the last one closes, and ignore a drag that ends on the backdrop.
+
 **Slots:** `title` · default (body) · `footer`
 
 ---
 
 ### Dropdown
 
-JS-powered menu panel. Closes on item click, Escape, or clicking outside.
+JS-powered menu panel. Closes on item click, Escape, Tab-out or clicking outside; Escape closes only the panel, not a surrounding `Modal`/`Drawer`. Arrow keys, Home and End move between the items.
 
 ```astro
 <Dropdown>
@@ -597,6 +606,44 @@ Progress bar with an optional label and percentage readout.
 ```
 
 **Props:** `value` (required, 0–100) · `label` · `showPercent` · `size` (sm | md | lg) · `variant` (primary | success | warning | error)
+
+---
+
+### Radio
+
+Native radio button with label and error. Radios sharing a `name` form one group — wrap them in a `<fieldset>` with a `<legend>`.
+
+```astro
+<fieldset>
+  <legend>Plan</legend>
+  <Radio name="plan" value="free" label="Free" checked />
+  <Radio name="plan" value="pro" label="Pro" />
+</fieldset>
+```
+
+**Props:** `name` (required) · `value` (required) · `id` · `label` · `checked` · `disabled` · `required` · `error`
+
+---
+
+### EmptyState
+
+"Nothing here yet" placeholder for empty lists and tables.
+
+```astro
+<EmptyState icon="folder" title="No projects yet" description="Create your first project." />
+```
+
+---
+
+### StatTile
+
+KPI tile with icon, label, value and optional caption; a link when `href` is set.
+
+```astro
+<StatTile icon="account" color="brand" label="Users" value="1,204" />
+```
+
+**Props:** `icon` · `color` (brand | success | warning | error) · `label` · `value` · `caption` · `href` · `newTab` · `urgent` · `pulse`
 
 ---
 
@@ -740,7 +787,7 @@ import { Icon } from "astro-icon/components"
 
 Browse the full set at [icon-sets.iconify.design/line-md](https://icon-sets.iconify.design/line-md/) — any icon name from there works with `name="line-md:<icon-name>"`. Many icons are self-animating (stroke-draw on mount). Some, like `menu-to-close-transition`, come in matched reverse pairs (`close-to-menu-transition`) meant for two-state toggle controls (see `ThemeToggle.astro`) — but they only auto-play their morph once, on mount, and freeze there; they don't replay when an already-mounted instance is shown/hidden again, so they're a poor fit for a "both icons present, toggle visibility" button like `Header.astro`'s mobile menu toggle, which uses plain `menu`/`close` instead.
 
-> ⚠️ Icons inserted at runtime via plain DOM APIs (e.g. inside a `<script>` block, like `Toast.astro`'s dismiss icons) can't use the `<Icon>` component — it only resolves at build time. Embed the SVG markup as a string literal instead.
+> ⚠️ Icons inserted at runtime via plain DOM APIs (e.g. inside a `<script>` block, like `Toast.astro`'s variant icons) can't use the `<Icon>` component — it only resolves at build time. Embed the SVG markup as a string literal instead.
 
 ---
 
@@ -867,7 +914,7 @@ To override any color for dark mode, add it to the `dark` key in `COLORS`:
 ```ts
 dark: {
   bgBase: "#0f172a",
-  brandPrimary: "#6366f1",
+  brandPrimary: "#595dee",
 }
 ```
 
@@ -905,14 +952,15 @@ Replace it with your own image (JPG or PNG, 1200×630px recommended) and update 
 
 ## CI
 
-Every push and pull request targeting `main` runs the CI pipeline automatically:
+Pull requests and pushes to `main` run one `CI gate` job; which checks it needs depends on what changed (see [CONTRIBUTING.md](./CONTRIBUTING.md#ci-and-actions-minutes)):
 
 1. **Lint** — ESLint
-2. **Type check** — `pnpm exec astro check`
-3. **Unit tests** — `pnpm test` (Vitest, covers framework-agnostic logic in `src/utils/`)
-4. **Build** — `pnpm build` (includes config schema validation and WCAG AA contrast check — fails on violation)
-5. **Lighthouse CI** — performance ≥ 0.85, accessibility ≥ 0.96, best-practices = 1.0, SEO = 1.0
-6. **End-to-end tests** — `pnpm test:e2e` (Playwright, cross-browser: Chromium, Firefox, WebKit — covers every JS-powered component: Modal, Drawer, Dropdown, Tabs, Toast, Combobox, ThemeToggle)
+2. **Unused code** — `pnpm check:unused` (Knip)
+3. **Type check** — `pnpm exec astro check`
+4. **Unit tests** — `pnpm test` (Vitest)
+5. **Build** — `pnpm build` (config schema validation and WCAG AA contrast check — fails on violation)
+6. **End-to-end tests** — `pnpm test:e2e` (Playwright; Chromium, plus Firefox and WebKit for engine-dependent changes), including axe accessibility checks in both themes
+7. **Lighthouse CI** — SEO and best practices, when the change affects what it audits
 
 The `main` branch is protected — merging requires a passing CI run and an open pull request.
 

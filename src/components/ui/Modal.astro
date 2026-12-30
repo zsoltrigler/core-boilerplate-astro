@@ -28,6 +28,12 @@ const {
   ...rest
 } = Astro.props
 
+const titleId = `${id}-title`
+const hasHeader = Boolean(title || Astro.slots.has("title"))
+// * A caller-supplied aria-label / aria-labelledby wins over the heading.
+const labelledBy =
+  rest["aria-labelledby"] ?? (hasHeader && !rest["aria-label"] ? titleId : undefined)
+
 const sizes: Record<string, string> = {
   sm: "max-w-sm",
   md: "max-w-lg",
@@ -39,7 +45,7 @@ const sizes: Record<string, string> = {
 {/*
   * Native <dialog> element — provides built-in accessibility (role, aria-modal,
     focus trap) without JavaScript polyfills. Open via showModal(), close via close().
-  * Other ways to open it (all share one openModal() in the script below):
+  * Behaviour shared with Drawer lives in src/utils/dialog.ts. Other ways to open it:
   *   - openOnLoad prop → opens on page load.
   *   - document.dispatchEvent(new CustomEvent("modal:open", { detail: { id } }));
   *     "modal:close" closes it the same way.
@@ -48,15 +54,16 @@ const sizes: Record<string, string> = {
   {...rest}
   id={id}
   data-modal
+  aria-labelledby={labelledBy}
   data-open-on-load={openOnLoad ? "" : undefined}
   class={`w-full rounded-2xl border border-(--color-border-base) bg-(--color-bg-base) p-0 shadow-2xl mx-auto my-auto max-h-[90dvh] backdrop:bg-(--color-overlay)/60 backdrop:backdrop-blur-sm open:flex open:flex-col ${sizes[size]} ${className}`}
 >
   {/* * Inner wrapper handles flex layout and overflow clipping separately from
        the dialog element — overflow-hidden on <dialog> would prevent body scroll. */}
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
-    {(title || Astro.slots.has("title")) && (
+    {hasHeader && (
       <div class="flex shrink-0 items-center justify-between border-b border-(--color-border-base) px-6 py-4">
-        <h2 class="text-lg font-semibold text-(--color-text-base)">
+        <h2 id={titleId} class="text-lg font-semibold text-(--color-text-base)">
           {Astro.slots.has("title") ? <slot name="title" /> : title}
         </h2>
 
@@ -79,54 +86,7 @@ const sizes: Record<string, string> = {
 </dialog>
 
 <script>
-  // * Single open path — the trigger click, openOnLoad and the modal:open event all call this.
-  function openModal(id: string) {
-    const modal = document.getElementById(id) as HTMLDialogElement | null
-    if (!modal || !modal.matches("[data-modal]") || modal.open) return
+  import { initDialogs } from "../../utils/dialog"
 
-    modal.showModal()
-    // ! showModal() does not lock body scroll by default — the page
-    //   behind stays scrollable via wheel/touch unless done manually.
-    document.documentElement.classList.add("overflow-hidden")
-  }
-
-  function closeModal(id: string) {
-    const modal = document.getElementById(id) as HTMLDialogElement | null
-    if (modal?.matches("[data-modal]")) modal.close()
-  }
-
-  document.querySelectorAll<HTMLElement>("[data-modal-open]").forEach((trigger) => {
-    trigger.addEventListener("click", () => openModal(trigger.dataset.modalOpen!))
-  })
-
-  document.querySelectorAll<HTMLDialogElement>("[data-modal]").forEach((modal) => {
-    modal.querySelectorAll("[data-modal-close]").forEach((btn) => {
-      btn.addEventListener("click", () => modal.close())
-    })
-
-    // ! Backdrop click — <dialog> fills the viewport when open; clicks outside
-    //   the inner panel land on the <dialog> element itself, not its children.
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.close()
-    })
-
-    // ESC is handled natively by the browser for <dialog> — no extra code needed.
-
-    // * The native "close" event fires however the dialog closes (the × button,
-    //   backdrop click, or the browser's own ESC handling) — the safest single
-    //   place to unlock scroll.
-    modal.addEventListener("close", () => {
-      document.documentElement.classList.remove("overflow-hidden")
-    })
-
-    if (modal.hasAttribute("data-open-on-load")) openModal(modal.id)
-  })
-
-  // * Programmatic API: document.dispatchEvent(new CustomEvent("modal:open", { detail: { id } }))
-  document.addEventListener("modal:open", (e) =>
-    openModal((e as CustomEvent<{ id: string }>).detail.id)
-  )
-  document.addEventListener("modal:close", (e) =>
-    closeModal((e as CustomEvent<{ id: string }>).detail.id)
-  )
+  initDialogs("modal")
 </script>

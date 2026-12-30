@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/pages/**/*.{astro,ts}",
+    "src/components/{global,layout,sections,ui}/**/*.astro",
+    "scripts/*.mjs",
+    "tests/e2e/*.ts",
+    ".lighthouserc.cjs"
+  ],
+  "project": ["src/**/*.{astro,ts,css}", "scripts/**/*.mjs", "tests/**/*.ts"],
+  "ignoreDependencies": ["@iconify-json/line-md"],
+  "ignoreExportsUsedInFile": true,
+  "ignoreIssues": { "**/*.astro": ["types"] }
+}

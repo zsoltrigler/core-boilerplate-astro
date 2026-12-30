@@ -28,7 +28,7 @@
 # * The browser lists live in the two `E2E_*_BROWSERS` env vars below — the one place
 #   to change them. See CONTRIBUTING.md → "CI and Actions minutes".
 # * Docs-only PRs (Markdown outside src/ and public/, docs/, research_notes/,
-#   reports/, references/) skip every step via the in-job `changes` step instead of a
+#   reports/) skip every step via the in-job `changes` step instead of a
 #   workflow-level `paths-ignore`: the required check still reports, so such PRs are
 #   never stuck on a pending check. Pushes to main use a plain `paths-ignore`.
 
@@ -42,7 +42,6 @@ on:
       - "docs/**"
       - "research_notes/**"
       - "reports/**"
-      - "references/**"
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, labeled]
@@ -157,7 +156,7 @@ jobs:
             #   straight from this file, so CI and local never drift apart.
             relevant_files() {
               awk '
-                /^(docs|research_notes|reports|references)\// { next }
+                /^(docs|research_notes|reports)\// { next }
                 /\.md$/ && !/^(src|public)\// { next }
                 NF { print }'
             }
@@ -241,6 +240,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
+          # * The runner's cached 22.x can be older than the `engines` minimum.
+          check-latest: true
           cache: pnpm
 
       - name: Install dependencies
@@ -251,6 +252,11 @@ jobs:
         id: lint
         if: steps.changes.outputs.run == 'true'
         run: pnpm lint
+
+      - name: Unused code
+        id: unused
+        if: steps.changes.outputs.run == 'true'
+        run: pnpm check:unused
 
       - name: Type check
         id: types
@@ -361,6 +367,7 @@ jobs:
           MATRIX: ${{ steps.changes.outputs.matrix }}
           LH_REQUIRED: ${{ steps.changes.outputs.lighthouse }}
           LINT: ${{ steps.lint.outcome }}
+          UNUSED: ${{ steps.unused.outcome }}
           TYPES: ${{ steps.types.outcome }}
           UNIT: ${{ steps.unit.outcome }}
           BUILD: ${{ steps.build.outcome }}
@@ -380,6 +387,7 @@ jobs:
             row "All checks" "⏭️ skipped — $REASON"
           elif [ "$RUN" = true ]; then
             row "Lint" "$(res "$LINT")"
+            row "Unused code" "$(res "$UNUSED")"
             row "Type check" "$(res "$TYPES")"
             row "Unit tests" "$(res "$UNIT")"
             row "Build" "$(res "$BUILD")"

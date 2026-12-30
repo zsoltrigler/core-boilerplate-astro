@@ -2,6 +2,7 @@
 /* eslint-disable no-console */
 import { hex } from "wcag-contrast"
 import { COLORS } from "../src/config.ts"
+import { resolveColors } from "../src/lib/color-tokens.ts"
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -18,163 +19,93 @@ function warnOrThrow(msg) {
 // * Status colors as text on bgBase also validates the inverse (e.g. white text
 //   on a status-colored button background) because contrast is symmetric.
 
-// * Dark-mode pairs only apply when COLORS.dark exists — single-theme
-//   templates (SITE.singleTheme, see BaseLayout.astro) can omit it entirely
-//   per astro.config.mjs's generateColorTokens(), so this must not assume
-//   COLORS.dark.* is always accessible.
-// ! COLORS.dark is Partial<ColorGroup> (see config.ts) — a key omitted from
-//   `dark` inherits its light-mode value via the generated CSS, so every
-//   reference here falls back to the matching light COLORS.* value. This is
-//   both type-safe (dark.<key> is `string | undefined`) and matches the
-//   actual runtime behavior.
-const darkPairs = COLORS.dark
-  ? [
-      {
-        name: "textBase on bgBase (dark)",
-        fg: COLORS.dark.textBase ?? COLORS.textBase,
-        bg: COLORS.dark.bgBase ?? COLORS.bgBase,
-        min: 4.5,
-      },
-      {
-        name: "textMuted on bgBase (dark)",
-        fg: COLORS.dark.textMuted ?? COLORS.textMuted,
-        bg: COLORS.dark.bgBase ?? COLORS.bgBase,
-        min: 4.5,
-      },
-      {
-        name: "textBase on bgSurface (dark)",
-        fg: COLORS.dark.textBase ?? COLORS.textBase,
-        bg: COLORS.dark.bgSurface ?? COLORS.bgSurface,
-        min: 4.5,
-      },
-      {
-        name: "textMuted on bgSurface (dark)",
-        fg: COLORS.dark.textMuted ?? COLORS.textMuted,
-        bg: COLORS.dark.bgSurface ?? COLORS.bgSurface,
-        min: 4.5,
-      },
-      {
-        name: "textBase on bgElevated (dark)",
-        fg: COLORS.dark.textBase ?? COLORS.textBase,
-        bg: COLORS.dark.bgElevated ?? COLORS.bgElevated,
-        min: 4.5,
-      },
-      {
-        name: "textMuted on bgElevated (dark)",
-        fg: COLORS.dark.textMuted ?? COLORS.textMuted,
-        bg: COLORS.dark.bgElevated ?? COLORS.bgElevated,
-        min: 4.5,
-      },
-      {
-        name: "textInverted on brandPrimary (dark)",
-        fg: COLORS.textInverted,
-        bg: COLORS.dark.brandPrimary ?? COLORS.brandPrimary,
-        min: 4.5,
-      },
-      {
-        // * Button/IconButton's danger variant (dark mode) — uses dark bgBase
-        //   as text since dark statusError is a bright/light red needing dark text.
-        name: "bgBase on statusError (dark)",
-        fg: COLORS.dark.bgBase ?? COLORS.bgBase,
-        bg: COLORS.dark.statusError ?? COLORS.statusError,
-        min: 4.5,
-      },
-      {
-        name: "statusSuccess on bgBase (dark)",
-        fg: COLORS.dark.statusSuccess ?? COLORS.statusSuccess,
-        bg: COLORS.dark.bgBase ?? COLORS.bgBase,
-        min: 4.5,
-      },
-      {
-        name: "statusWarning on bgBase (dark)",
-        fg: COLORS.dark.statusWarning ?? COLORS.statusWarning,
-        bg: COLORS.dark.bgBase ?? COLORS.bgBase,
-        min: 4.5,
-      },
-      {
-        name: "statusError on bgBase (dark)",
-        fg: COLORS.dark.statusError ?? COLORS.statusError,
-        bg: COLORS.dark.bgBase ?? COLORS.bgBase,
-        min: 4.5,
-      },
-      {
-        name: "statusInfo on bgBase (dark)",
-        fg: COLORS.dark.statusInfo ?? COLORS.statusInfo,
-        bg: COLORS.dark.bgBase ?? COLORS.bgBase,
-        min: 4.5,
-      },
-    ]
-  : []
+const BACKGROUNDS = ["bgBase", "bgSurface", "bgElevated"]
+const BRAND_TEXT = ["brandPrimaryText", "brandSecondaryText", "brandAccentText"]
+const STATUS = ["statusSuccess", "statusWarning", "statusError", "statusInfo"]
 
-const contrastPairs = [
-  // Light mode — text on backgrounds
-  { name: "textBase on bgBase (light)", fg: COLORS.textBase, bg: COLORS.bgBase, min: 4.5 },
-  { name: "textMuted on bgBase (light)", fg: COLORS.textMuted, bg: COLORS.bgBase, min: 4.5 },
-  { name: "textBase on bgSurface (light)", fg: COLORS.textBase, bg: COLORS.bgSurface, min: 4.5 },
-  { name: "textMuted on bgSurface (light)", fg: COLORS.textMuted, bg: COLORS.bgSurface, min: 4.5 },
-  { name: "textBase on bgElevated (light)", fg: COLORS.textBase, bg: COLORS.bgElevated, min: 4.5 },
-  {
-    name: "textMuted on bgElevated (light)",
-    fg: COLORS.textMuted,
-    bg: COLORS.bgElevated,
-    min: 4.5,
-  },
-  {
-    name: "textInverted on brandPrimary (light)",
-    fg: COLORS.textInverted,
-    bg: COLORS.brandPrimary,
-    min: 4.5,
-  },
-  {
-    name: "textInverted on brandSecondary (light)",
-    fg: COLORS.textInverted,
-    bg: COLORS.brandSecondary,
-    min: 4.5,
-  },
-  {
-    name: "textInverted on brandAccent (light)",
-    fg: COLORS.textInverted,
-    bg: COLORS.brandAccent,
-    min: 4.5,
-  },
-  {
-    // * Button/IconButton's danger variant (light mode) — was hardcoded
-    //   text-white before it was switched to the textInverted token.
-    name: "textInverted on statusError (light)",
-    fg: COLORS.textInverted,
-    bg: COLORS.statusError,
-    min: 4.5,
-  },
+/** Alpha-blends two hex colors, the way opacity and `color/10` utilities render.
+ * @param {string} top
+ * @param {string} under
+ * @param {number} alpha
+ */
+function blend(top, under, alpha) {
+  const channels = (/** @type {string} */ color) => {
+    const h = color.slice(1)
+    const full = h.length === 3 ? [...h].map((c) => c + c).join("") : h
+    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16))
+  }
+  const [a, b] = [channels(top), channels(under)]
+  return `#${a
+    .map((v, i) =>
+      Math.round(v * alpha + b[i] * (1 - alpha))
+        .toString(16)
+        .padStart(2, "0")
+    )
+    .join("")}`
+}
 
-  // Status colors as text on light bg (Badge, Alert)
-  {
-    name: "statusSuccess on bgBase (light)",
-    fg: COLORS.statusSuccess,
-    bg: COLORS.bgBase,
-    min: 4.5,
-  },
-  {
-    name: "statusWarning on bgBase (light)",
-    fg: COLORS.statusWarning,
-    bg: COLORS.bgBase,
-    min: 4.5,
-  },
-  { name: "statusError on bgBase (light)", fg: COLORS.statusError, bg: COLORS.bgBase, min: 4.5 },
-  { name: "statusInfo on bgBase (light)", fg: COLORS.statusInfo, bg: COLORS.bgBase, min: 4.5 },
+/** @param {Record<string, string>} c - a full palette @param {boolean} isDark */
+function pairsFor(c, isDark) {
+  const theme = isDark ? "dark" : "light"
+  /** @type {{ name: string, fg: string, bg: string }[]} */
+  const pairs = []
+  const add = (/** @type {string} */ name, /** @type {string} */ fg, /** @type {string} */ bg) =>
+    pairs.push({ name: `${name} (${theme})`, fg, bg })
 
-  ...darkPairs,
-]
+  for (const bg of BACKGROUNDS) {
+    for (const fg of ["textBase", "textMuted", ...BRAND_TEXT]) add(`${fg} on ${bg}`, c[fg], c[bg])
+
+    // * Tinted chips (Badge primary, StatTile icon): brand text on brand/10.
+    add(
+      `brandPrimaryText on brandPrimary/10 over ${bg}`,
+      c.brandPrimaryText,
+      blend(c.brandPrimary, c[bg], 0.1)
+    )
+
+    // * Primary Button/IconButton hover: the whole button drops to opacity-90.
+    add(
+      `textInverted on hovered brandPrimary over ${bg}`,
+      blend(c.textInverted, c[bg], 0.9),
+      blend(c.brandPrimary, c[bg], 0.9)
+    )
+  }
+
+  for (const bg of ["brandPrimary", "brandSecondary", "brandAccent"]) {
+    add(`textInverted on ${bg}`, c.textInverted, c[bg])
+  }
+
+  // * Button/IconButton's danger variant: textInverted in light mode, the dark
+  //   background color in dark mode (a bright red needs dark text).
+  add(
+    `${isDark ? "bgBase" : "textInverted"} on statusError`,
+    isDark ? c.bgBase : c.textInverted,
+    c.statusError
+  )
+
+  for (const fg of STATUS) add(`${fg} on bgBase`, c[fg], c.bgBase)
+
+  return pairs
+}
+
+/** Every pair below 4.5:1. Dark pairs only exist when COLORS.dark does —
+ * single-theme templates omit it.
+ * @param {typeof COLORS} colors
+ */
+export function findContrastFailures(colors) {
+  const { light, dark } = resolveColors(colors)
+  const pairs = [...pairsFor(light, false), ...(dark ? pairsFor({ ...light, ...dark }, true) : [])]
+  return pairs
+    .map((pair) => ({ ...pair, ratio: hex(pair.fg, pair.bg) }))
+    .filter((pair) => pair.ratio < 4.5)
+}
 
 // ── Runner ────────────────────────────────────────────────────────────────────
 
 export function runContrastChecks() {
-  for (const { name, fg, bg, min } of contrastPairs) {
-    const ratio = hex(fg, bg)
-    if (ratio < min) {
-      warnOrThrow(
-        `[contrast] FAIL "${name}": ${ratio.toFixed(2)}:1 (min ${min}:1) — fix COLORS in src/config.ts`
-      )
-    }
+  for (const { name, ratio } of findContrastFailures(COLORS)) {
+    warnOrThrow(
+      `[contrast] FAIL "${name}": ${ratio.toFixed(2)}:1 (min 4.5:1) — fix COLORS in src/config.ts`
+    )
   }
 }
 

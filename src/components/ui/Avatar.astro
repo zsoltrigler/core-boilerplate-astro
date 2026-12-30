@@ -74,12 +74,20 @@ const base = `inline-flex shrink-0 items-center justify-center overflow-hidden b
       data-avatar-img
       {...rest}
     />
-    <span class={base} style="display:none" aria-hidden="true" data-avatar-fallback>
+    {/* * Replaces a broken image, so it carries the same name (none for a decorative one). */}
+    <span
+      class={base}
+      style="display:none"
+      role={alt ? "img" : undefined}
+      aria-label={alt || undefined}
+      aria-hidden={alt ? undefined : "true"}
+      data-avatar-fallback
+    >
       {derivedInitials}
     </span>
   </Fragment>
 ) : (
-  <span class={base} aria-label={alt || derivedInitials} {...rest}>
+  <span class={base} role="img" aria-label={alt || derivedInitials} {...rest}>
     {derivedInitials}
   </span>
 )}

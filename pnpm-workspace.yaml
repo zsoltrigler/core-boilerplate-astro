@@ -2,17 +2,12 @@ allowBuilds:
   esbuild: true
   sharp: true
 
+# * Only floors that a declared range would still let through, each capped to the
+#   major its dependents ask for. Drop one once every dependent requires the fix.
 overrides:
-  tar: ">=7.5.21"
-  fast-uri: ">=4.1.3"
-  "svgo@<3.3.4": ">=3.3.4"
-  "brace-expansion@<1.1.16": ">=1.1.16"
-  "tmp@<0.2.6": ">=0.2.6"
-  uuid: ">=11.1.1"
-  postcss: ">=8.5.23"
-  nanoid: ">=3.3.17"
-  "js-yaml@>=3.0.0 <4.0.0": ">=3.15.1 <4.0.0"
-  "js-yaml@>=4.0.0 <4.3.1": ">=4.3.1 <5.0.0"
-  ip-address: ">=10.3.1"
-  undici: ">=7.29.0"
-  "basic-ftp@<6.2.1": ">=6.2.1"
+  "brace-expansion@<1.1.16": ">=1.1.16 <2"
+  postcss: ">=8.5.23 <9"
+  ip-address: ">=10.3.1 <11"
+  # svgo 4.1.0 still pins css-select 6 (domutils 3, css-what 7); drop once svgo moves to css-select 7.
+  "svgo>css-select": "^7.0.0"
+  "svgo>css-what": "^8.1.0"

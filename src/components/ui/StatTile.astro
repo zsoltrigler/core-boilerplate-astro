@@ -1,5 +1,6 @@
 ---
 import { Icon } from "astro-icon/components"
+import { NEW_TAB_ATTRS, NEW_TAB_LABEL } from "../../utils/new-tab"
 
 // * Usage — external / out-of-app links: set `newTab` together with `href` to open the tile in a new
 //   tab (target="_blank" + rel="noopener noreferrer"). It appends a screen-reader-only
@@ -33,14 +34,15 @@ const {
   caption,
   href,
   newTab = false,
-  newTabLabel = "(opens in a new tab)",
+  newTabLabel = NEW_TAB_LABEL,
   urgent = false,
   pulse = false,
   class: className = "",
 } = Astro.props
 
 const iconColors: Record<string, string> = {
-  brand: "bg-(--color-brand-primary)/10 text-(--color-brand-primary)",
+  // dup-ok: a meglévő ikonháttér-fátyol, csak a szöveg tokenje változott
+  brand: "bg-(--color-brand-primary)/10 text-(--color-brand-primary-text)",
   success: "bg-(--color-status-success)/10 text-(--color-status-success)",
   warning: "bg-(--color-status-warning)/10 text-(--color-status-warning)",
   error: "bg-(--color-status-error)/10 text-(--color-status-error)",
@@ -67,8 +69,7 @@ const opensInNewTab = Boolean(href) && newTab
 
 <Tag
   href={href}
-  target={opensInNewTab ? "_blank" : undefined}
-  rel={opensInNewTab ? "noopener noreferrer" : undefined}
+  {...(opensInNewTab ? NEW_TAB_ATTRS : {})}
   class={href ? `${base} group cursor-pointer hover:border-(--color-border-strong)` : base}
 >
   <span

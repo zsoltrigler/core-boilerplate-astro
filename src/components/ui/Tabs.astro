@@ -1,6 +1,7 @@
 ---
 import type { HTMLAttributes } from "astro/types"
 import type { AstroComponentFactory } from "astro/runtime/server/index.js"
+import { uniqueId } from "../../utils/unique-id"
 
 export interface Tab {
   id: string
@@ -29,60 +30,54 @@ export interface Props extends HTMLAttributes<"div"> {
 
 const { tabs, defaultTab, variant = "underline", class: className = "", ...rest } = Astro.props
 
-const activeId = defaultTab ?? tabs[0]?.id
+// * An unknown defaultTab would hide every panel — fall back to the first tab.
+const activeId = tabs.some((tab) => tab.id === defaultTab) ? defaultTab : tabs[0]?.id
+
+// * Two Tabs with the same tab ids on one page must not share DOM ids.
+const items = tabs.map((tab) => {
+  const key = uniqueId(Astro.request, tab.id)
+  return { ...tab, tabDomId: `tab-${key}`, panelDomId: `panel-${key}` }
+})
 
 const tablistClasses: Record<string, string> = {
   underline: "flex gap-1 border-b border-(--color-border-base)",
   pill: "flex gap-1.5",
 }
 
-const tabBaseClasses: Record<string, string> = {
+// * Selected/unselected styling hangs off aria-selected, so the script below only
+//   has to flip the attribute — no class list to keep in sync.
+const tabClasses: Record<string, string> = {
   underline:
-    "-mb-px cursor-pointer border-b-2 px-4 py-2 text-sm font-medium transition-colors duration-200 outline-none rounded-t-md focus-visible:ring-2 focus-visible:ring-(--color-brand-primary)/40",
-  // * "border" (width) is static here — only the border *color* toggles
-  //   between active/inactive below, so the runtime script can flip just
-  //   the color utility without touching the shared width class.
-  pill: "flex-1 cursor-pointer justify-center rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-(--color-brand-primary)/40",
-}
-
-const tabActiveClasses: Record<string, string> = {
-  underline: "border-(--color-brand-primary) text-(--color-brand-primary)",
-  pill: "bg-(--color-bg-elevated) text-(--color-brand-primary) border-(--color-border-strong)",
-}
-
-const tabInactiveClasses: Record<string, string> = {
-  underline:
-    "border-transparent text-(--color-text-muted) hover:bg-(--color-bg-surface) hover:text-(--color-text-base)",
-  pill: "bg-transparent text-(--color-text-muted) border-transparent hover:bg-(--color-bg-surface) hover:text-(--color-text-base)",
+    "-mb-px cursor-pointer border-b-2 px-4 py-2 text-sm font-medium transition-colors duration-200 outline-none rounded-t-md focus-visible:ring-2 focus-visible:ring-(--color-brand-primary)/40 aria-selected:border-(--color-brand-primary) aria-selected:text-(--color-brand-primary-text) aria-[selected=false]:border-transparent aria-[selected=false]:text-(--color-text-muted) aria-[selected=false]:hover:bg-(--color-bg-surface) aria-[selected=false]:hover:text-(--color-text-base)",
+  pill: "flex-1 cursor-pointer justify-center rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-(--color-brand-primary)/40 aria-selected:bg-(--color-bg-elevated) aria-selected:text-(--color-brand-primary-text) aria-selected:border-(--color-border-strong) aria-[selected=false]:bg-transparent aria-[selected=false]:text-(--color-text-muted) aria-[selected=false]:border-transparent aria-[selected=false]:hover:bg-(--color-bg-surface) aria-[selected=false]:hover:text-(--color-text-base)",
 }
 ---
 
 <div class={`w-full ${className}`} {...rest}>
-  <div role="tablist" data-variant={variant} class={tablistClasses[variant]}>
-    {tabs.map((tab) => (
+  <div role="tablist" class={tablistClasses[variant]}>
+    {items.map((tab) => (
       <button
+        type="button"
         role="tab"
-        id={`tab-${tab.id}`}
-        aria-controls={`panel-${tab.id}`}
+        id={tab.tabDomId}
+        aria-controls={tab.panelDomId}
         aria-selected={tab.id === activeId ? "true" : "false"}
+        tabindex={tab.id === activeId ? "0" : "-1"}
         data-tab={tab.id}
-        class={[
-          tabBaseClasses[variant],
-          tab.id === activeId ? tabActiveClasses[variant] : tabInactiveClasses[variant],
-        ].join(" ")}
+        class={tabClasses[variant]}
       >
         {tab.label}
       </button>
     ))}
   </div>
 
-  {tabs.map((tab) => {
+  {items.map((tab) => {
     const Render = tab.render
     return (
       <div
         role="tabpanel"
-        id={`panel-${tab.id}`}
-        aria-labelledby={`tab-${tab.id}`}
+        id={tab.panelDomId}
+        aria-labelledby={tab.tabDomId}
         hidden={tab.id !== activeId}
         class="pt-4"
       >
@@ -93,65 +88,39 @@ const tabInactiveClasses: Record<string, string> = {
 </div>
 
 <script>
-  // * Active/inactive class sets per variant — must mirror tabActiveClasses/
-  //   tabInactiveClasses above. Read at runtime from the tablist's
-  //   server-rendered data-variant attribute rather than hardcoded, so a
-  //   "pill" instance toggles its bg-*/border-* classes instead of the
-  //   "underline" variant's border-b-*.
-  const VARIANT_CLASSES: Record<string, { active: string[]; inactive: string[] }> = {
-    underline: {
-      active: ["border-(--color-brand-primary)", "text-(--color-brand-primary)"],
-      inactive: [
-        "border-transparent",
-        "text-(--color-text-muted)",
-        "hover:bg-(--color-bg-surface)",
-        "hover:text-(--color-text-base)",
-      ],
-    },
-    pill: {
-      active: [
-        "bg-(--color-bg-elevated)",
-        "text-(--color-brand-primary)",
-        "border-(--color-border-strong)",
-      ],
-      inactive: [
-        "bg-transparent",
-        "text-(--color-text-muted)",
-        "border-transparent",
-        "hover:bg-(--color-bg-surface)",
-        "hover:text-(--color-text-base)",
-      ],
-    },
-  }
-
   function initTabs(root: Document | HTMLElement = document) {
     root.querySelectorAll<HTMLElement>("[role='tablist']").forEach((tablist) => {
       const tabs = Array.from(tablist.querySelectorAll<HTMLElement>("[role='tab']"))
-      const panels = tabs.map((t) => document.getElementById(t.getAttribute("aria-controls")!))
-      const variant =
-        VARIANT_CLASSES[tablist.dataset.variant ?? "underline"] ?? VARIANT_CLASSES.underline
 
       function activate(tab: HTMLElement) {
-        tabs.forEach((t, i) => {
+        tabs.forEach((t) => {
           const active = t === tab
-          t.setAttribute("aria-selected", active ? "true" : "false")
-          variant.active.forEach((c) => t.classList.toggle(c, active))
-          variant.inactive.forEach((c) => t.classList.toggle(c, !active))
-          if (panels[i]) panels[i]!.hidden = !active
+          t.setAttribute("aria-selected", String(active))
+          // * Roving tabindex: Tab enters the list once, arrows move within it.
+          t.tabIndex = active ? 0 : -1
+          const panel = document.getElementById(t.getAttribute("aria-controls")!)
+          if (panel) panel.hidden = !active
         })
         tab.focus()
       }
 
-      tabs.forEach((tab) => {
+      tabs.forEach((tab, idx) => {
         tab.addEventListener("click", () => activate(tab))
 
         // * Arrow key navigation per WAI-ARIA tabs pattern.
         tab.addEventListener("keydown", (e) => {
-          const idx = tabs.indexOf(tab)
-          if (e.key === "ArrowRight") activate(tabs[(idx + 1) % tabs.length])
-          if (e.key === "ArrowLeft") activate(tabs[(idx - 1 + tabs.length) % tabs.length])
-          if (e.key === "Home") activate(tabs[0])
-          if (e.key === "End") activate(tabs[tabs.length - 1])
+          // * Alt/Ctrl/Meta combinations belong to the browser (e.g. Alt+Left = back).
+          if (e.altKey || e.ctrlKey || e.metaKey) return
+          const target = {
+            ArrowRight: tabs[(idx + 1) % tabs.length],
+            ArrowLeft: tabs[(idx - 1 + tabs.length) % tabs.length],
+            Home: tabs[0],
+            End: tabs[tabs.length - 1],
+          }[e.key]
+          if (!target) return
+          // * Otherwise Home/End also scroll the page.
+          e.preventDefault()
+          activate(target)
         })
       })
     })

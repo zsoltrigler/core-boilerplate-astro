@@ -10,6 +10,9 @@
 //   "off" only silences the rollup score, not those inherited per-audit
 //   checks — so a preset would re-introduce the exact flakiness this file
 //   exists to avoid. Without a preset, only the assertions listed below run.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- lhci config is CommonJS
+const { TEST_PORT } = require("./scripts/test-server.mjs")
+
 module.exports = {
   ci: {
     collect: {
@@ -20,25 +23,14 @@ module.exports = {
       //   or `astro preview` would behave differently per adapter. `astro dev`
       //   is available identically regardless of adapter, since this check only
       //   audits SEO/best-practices, not performance.
-      // ! Call the astro binary directly (not `pnpm dev --`) — the extra pnpm
-      //   script layer delays/reorders stdout enough that lhci's readiness-
-      //   pattern match can time out before the server is actually reachable.
-      // ! Astro 7's dev server runs as a detached background daemon: the
-      //   invoking process only ever prints "Dev server running at ...", never
-      //   the Vite-style "ready in Xms" banner (that goes to the daemon's own
-      //   log, not this stdout) — match on the text that's actually emitted.
-      // ! Disable the dev toolbar for this run only: it injects a "Learn more"
-      //   link with non-descriptive text that fails the `link-text` SEO audit,
-      //   and only exists in dev mode (never in a production build). The
-      //   preference is written to the gitignored .astro/ dir, so it's scoped
-      //   to this checkout and doesn't touch the shared astro.config.mjs.
-      startServerCommand:
-        "pnpm exec astro preferences disable devToolbar && pnpm exec astro dev --port 4321",
-      startServerReadyPattern: "Dev server running at",
-      startServerReadyTimeout: 15000,
+      // * scripts/test-server.mjs starts a second dev server on the test port (dev + 1),
+      //   next to a running one, and refuses a port that is already taken.
+      startServerCommand: "node scripts/test-server.mjs dev",
+      startServerReadyPattern: "Test server ready at",
+      startServerReadyTimeout: 30000,
       // * Only test the production homepage. 404 and /ui are developer-facing
       //   pages with intentional noindex — they skew SEO scores.
-      url: ["http://localhost:4321/"],
+      url: [`http://localhost:${TEST_PORT}/`],
       numberOfRuns: 1,
     },
     assert: {
