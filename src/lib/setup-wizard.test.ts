@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import { applySetup, readField } from "../../scripts/setup-wizard.mjs"
 
 const config = readFileSync(new URL("../config.ts", import.meta.url), "utf8")
+// dup-ok: tesztadat, a palettában nem szereplő szín, hogy a csere látható legyen
+const NEW_COLOR = "#123456"
 
 describe("applySetup", () => {
   it.each([
@@ -22,8 +24,8 @@ describe("applySetup", () => {
   })
 
   it("replaces only the light brandPrimary and the site lang", () => {
-    const updated = applySetup(config, { brandPrimary: "#123456", lang: "hu" })
-    expect(readField(updated, "brandPrimary")).toBe("#123456")
+    const updated = applySetup(config, { brandPrimary: NEW_COLOR, lang: "hu" })
+    expect(readField(updated, "brandPrimary")).toBe(NEW_COLOR)
     expect(readField(updated, "lang")).toBe("hu")
     // * Only one line differs for each of the two fields — the dark override stays.
     const changed = updated.split("\n").filter((line, i) => line !== config.split("\n")[i])

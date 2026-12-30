@@ -12,6 +12,6 @@ const { ellipse } = Astro.props
 <div class="absolute inset-x-0 top-0 h-1 bg-(--color-brand-primary)"></div>
 
 <div
-  class="pointer-events-none absolute inset-0"
-  style={`background: radial-gradient(ellipse ${ellipse}, color-mix(in srgb, var(--color-brand-primary) 10%, transparent) 0%, transparent 70%);`}
+  class="page-glow pointer-events-none absolute inset-0"
+  style={`--glow-ellipse: ${ellipse};`}
 ></div>
