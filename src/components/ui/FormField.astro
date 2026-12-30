@@ -1,5 +1,6 @@
 ---
 import { countId, errorId, hintId } from "../../utils/aria"
+import { countLevel, formatCount } from "../../utils/field-count"
 
 // * Shared label + error + hint wrapper for Input, Select, Textarea, Combobox —
 //   keeps their field chrome (not the control element itself) in one place.
@@ -29,13 +30,6 @@ const {
   fullWidth = false,
   class: className = "",
 } = Astro.props
-
-const formatCount = (current: number, max?: number) =>
-  max === undefined ? `${current}` : `${current} / ${max}`
-// * Same thresholds as countLevel in the script below — seeds data-level so a prefilled value
-//   near the limit isn't announced on its first keystroke.
-const countLevel = (current: number, max: number) =>
-  current >= max ? 2 : current >= max * 0.9 ? 1 : 0
 ---
 
 <div class={`flex flex-col gap-1.5 ${fullWidth ? "w-full" : "w-fit"} ${className}`}>
@@ -90,10 +84,7 @@ const countLevel = (current: number, max: number) =>
 
 <script>
   import { countId } from "../../utils/aria"
-
-  // * Announcement thresholds as a fraction of max — 0 = below 90%, 1 = near the limit, 2 = at it.
-  const countLevel = (current: number, max: number) =>
-    current >= max ? 2 : current >= max * 0.9 ? 1 : 0
+  import { countLevel, formatCount } from "../../utils/field-count"
 
   function update(control: HTMLInputElement | HTMLTextAreaElement) {
     if (!control.id) return
@@ -102,7 +93,7 @@ const countLevel = (current: number, max: number) =>
 
     const current = control.value.length
     const max = counter.dataset.max ? Number(counter.dataset.max) : undefined
-    const text = max === undefined ? `${current}` : `${current} / ${max}`
+    const text = formatCount(current, max)
 
     counter.querySelector("[data-field-count-visible]")!.textContent = text
     if (max === undefined) return

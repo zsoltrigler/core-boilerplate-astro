@@ -69,3 +69,50 @@ test("showcase undo trigger renders an actionable toast", async ({ page }) => {
   await expect(toast).toBeHidden()
   await expect(page.locator("#toast-container").getByText("Delete undone.")).toBeVisible()
 })
+
+test("a second click doesn't run the action again", async ({ page }) => {
+  const runs = await page.evaluate(() => {
+    let count = 0
+    window.toast("Once", { duration: 10_000, action: { label: "Run", onClick: () => count++ } })
+    const button = document.querySelector<HTMLButtonElement>("#toast-container button")!
+    button.click()
+    button.click()
+    return count
+  })
+  expect(runs).toBe(1)
+})
+
+test("a throwing action still dismisses the toast", async ({ page }) => {
+  await page.evaluate(() => {
+    window.toast("Boom", {
+      duration: 10_000,
+      action: {
+        label: "Run",
+        onClick: () => {
+          throw new Error("expected")
+        },
+      },
+    })
+  })
+  await page.locator("#toast-container").getByRole("button", { name: "Run" }).click()
+  await expect(page.getByText("Boom")).toBeHidden()
+})
+
+test("the countdown pauses while the toast is hovered or focused", async ({ page }) => {
+  await page.evaluate(() =>
+    window.toast("Read me", { duration: 600, action: { label: "Act", onClick: () => {} } })
+  )
+  const toast = page.locator("#toast-container").getByText("Read me")
+
+  await toast.hover()
+  await page.waitForTimeout(1000)
+  await expect(toast).toBeVisible()
+
+  await page.locator("#toast-container").getByRole("button", { name: "Act" }).focus()
+  await page.mouse.move(2, 400)
+  await page.waitForTimeout(1000)
+  await expect(toast).toBeVisible()
+
+  await page.getByRole("button", { name: "Delete row" }).focus()
+  await expect(toast).toBeHidden({ timeout: 3000 })
+})

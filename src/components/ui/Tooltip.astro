@@ -1,5 +1,6 @@
 ---
 import type { HTMLAttributes } from "astro/types"
+import { uniqueId } from "../../utils/unique-id"
 // * Extra attributes (id, data-*, aria-*, hidden, etc.) are forwarded to the root <span> wrapper (not the popover bubble) via ...rest.
 export interface Props extends HTMLAttributes<"span"> {
   /** Tooltip text to display on hover / focus. */
@@ -16,7 +17,7 @@ const {
   tip,
   placement = "top",
   multiline = false,
-  id = `tooltip-${crypto.randomUUID().slice(0, 8)}`,
+  id = uniqueId(Astro.request, "tooltip"),
   class: className = "",
   ...rest
 } = Astro.props

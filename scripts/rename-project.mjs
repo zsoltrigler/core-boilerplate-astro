@@ -52,6 +52,42 @@ function detectInitMode() {
   return { hasGit: true, hasHistory, oldTagPrefixes }
 }
 
+/** What a reset would overwrite: changelog entries and a different recorded version.
+ * @param {Record<string, string> | undefined} manifest
+ * @param {string} startVersion
+ */
+function resetLosses(manifest, startVersion) {
+  /** @type {string[]} */
+  const losses = []
+  const changelog = existsSync(changelogPath) ? readFileSync(changelogPath, "utf-8") : ""
+  if (changelog.replace(/^# Changelog\s*/, "").trim()) {
+    losses.push("CHANGELOG.md has entries, they will be deleted")
+  }
+  const versions = Object.values(manifest ?? {}).filter((v) => v !== startVersion)
+  if (versions.length > 0) {
+    losses.push(`release version ${versions.join(", ")} will be reset to ${startVersion}`)
+  }
+  return losses
+}
+
+/** Writes every file or none: originals are restored if any write fails.
+ * @param {[string, string][]} writes
+ */
+function writeAll(writes) {
+  const originals = writes.map(([path]) =>
+    existsSync(path) ? readFileSync(path, "utf-8") : undefined
+  )
+  try {
+    for (const [path, content] of writes) writeFileSync(path, content)
+  } catch (error) {
+    writes.forEach(([path], i) => {
+      const original = originals[i]
+      if (original !== undefined) writeFileSync(path, original)
+    })
+    throw error
+  }
+}
+
 async function main() {
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   const lines = rl[Symbol.asyncIterator]()
@@ -71,8 +107,14 @@ async function main() {
   let newName
   for (;;) {
     newName = await ask("New project name (npm-safe, e.g. my-project)", currentName)
-    if (projectNamePattern.test(newName)) break
+    if (newName === currentName || projectNamePattern.test(newName)) break
     console.log(`  ✗ "${newName}" isn't a valid package name — lowercase, digits, hyphens only`)
+  }
+
+  if (newName === currentName) {
+    rl.close()
+    console.log(`\nThe project is already called "${currentName}" — nothing was changed.`)
+    return
   }
 
   let startVersion
@@ -80,6 +122,23 @@ async function main() {
     startVersion = await ask("Starting version", "0.1.0")
     if (semverPattern.test(startVersion)) break
     console.log(`  ✗ "${startVersion}" isn't a valid semver, e.g. 0.1.0`)
+  }
+
+  // * Everything is asked before anything is written, so cancelling (or Ctrl+C)
+  //   leaves the project untouched.
+  const manifest = existsSync(manifestPath)
+    ? JSON.parse(readFileSync(manifestPath, "utf-8"))
+    : undefined
+  const losses = resetLosses(manifest, startVersion)
+  if (losses.length > 0) {
+    console.log("\nRenaming resets the release history:")
+    for (const loss of losses) console.log(`  - ${loss}`)
+    const answer = await ask('Type "yes" to continue', "no")
+    if (answer !== "yes") {
+      rl.close()
+      console.log("\nCancelled — nothing was changed.")
+      return
+    }
   }
 
   rl.close()
@@ -96,21 +155,19 @@ async function main() {
     `  inherited old tags:  ${oldTagPrefixes.length ? oldTagPrefixes.join(", ") : "none"}`
   )
 
-  // * package.json — always
   packageJson.name = newName
-  writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`)
-  console.log(`\n✓ package.json: "${currentName}" → "${newName}"`)
-
-  // * .release-please-manifest.json — always reset to the new starting version
-  if (existsSync(manifestPath)) {
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf-8"))
+  /** @type {[string, string][]} */
+  const writes = [[packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`]]
+  // * Manifest reset to the new starting version; the inherited changelog is dropped.
+  if (manifest) {
     for (const key of Object.keys(manifest)) manifest[key] = startVersion
-    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
-    console.log(`✓ .release-please-manifest.json reset to ${startVersion}`)
+    writes.push([manifestPath, `${JSON.stringify(manifest, null, 2)}\n`])
   }
+  writes.push([changelogPath, "# Changelog\n"])
+  writeAll(writes)
 
-  // * CHANGELOG.md — always reset, the inherited boilerplate history is irrelevant
-  writeFileSync(changelogPath, "# Changelog\n")
+  console.log(`\n✓ package.json: "${currentName}" → "${newName}"`)
+  if (manifest) console.log(`✓ .release-please-manifest.json reset to ${startVersion}`)
   console.log("✓ CHANGELOG.md cleared")
 
   // * The dangerous case: history + tags under an old package name survive in this

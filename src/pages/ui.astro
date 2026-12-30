@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro"
+import PageAccent from "../components/global/PageAccent.astro"
 import Header from "../components/global/Header.astro"
 import ThemeToggle from "../components/global/ThemeToggle.astro"
 import Footer from "../components/global/Footer.astro"
@@ -24,6 +25,7 @@ import Input from "../components/ui/Input.astro"
 import Modal from "../components/ui/Modal.astro"
 import Pagination from "../components/ui/Pagination.astro"
 import Progress from "../components/ui/Progress.astro"
+import Radio from "../components/ui/Radio.astro"
 import Select from "../components/ui/Select.astro"
 import Skeleton from "../components/ui/Skeleton.astro"
 import Spinner from "../components/ui/Spinner.astro"
@@ -38,6 +40,11 @@ import Toast from "../components/ui/Toast.astro"
 import Toggle from "../components/ui/Toggle.astro"
 import Tooltip from "../components/ui/Tooltip.astro"
 import { Icon } from "astro-icon/components"
+import pkg from "../../package.json"
+
+// * The Table demo lists real versions — read from package.json, never typed by hand.
+const allDeps: Record<string, string> = { ...pkg.dependencies, ...pkg.devDependencies }
+const versionOf = (name: string) => allDeps[name].replace(/^[^\d]*/, "")
 
 const frameworks = [
   { value: "astro", label: "Astro" },
@@ -90,6 +97,7 @@ const components = [
   { id: "modal", label: "Modal" },
   { id: "pagination", label: "Pagination" },
   { id: "progress", label: "Progress" },
+  { id: "radio", label: "Radio" },
   { id: "select", label: "Select" },
   { id: "skeleton", label: "Skeleton" },
   { id: "spinner", label: "Spinner" },
@@ -127,12 +135,7 @@ const components = [
   <main id="main-content" class="flex flex-1 flex-col">
     {/* ── Page header ───────────────────────────────────────────── */}
     <div class="relative overflow-hidden border-b border-(--color-border-base)">
-      <div class="absolute inset-x-0 top-0 h-1 bg-(--color-brand-primary)"></div>
-
-      <div
-        class="pointer-events-none absolute inset-0"
-        style="background: radial-gradient(ellipse 60% 80% at 80% 50%, color-mix(in srgb, var(--color-brand-primary) 10%, transparent) 0%, transparent 70%);"
-      ></div>
+      <PageAccent ellipse="60% 80% at 80% 50%" />
 
       <Container class="relative z-10">
         <div class="grid grid-cols-1 gap-10 py-16 lg:grid-cols-2 lg:items-center">
@@ -601,7 +604,7 @@ const components = [
               >
                 <a
                   href="#card-forwarded"
-                  class="text-sm text-(--color-brand-primary) underline underline-offset-2"
+                  class="text-sm text-(--color-brand-primary-text) underline underline-offset-2"
                 >
                   Link to this Card (#card-forwarded)
                 </a>
@@ -1284,6 +1287,32 @@ const components = [
             </div>
           </ShowcaseSection>
 
+          {/* ── Radio ──────────────────────────────────────────────── */}
+          <ShowcaseSection id="radio" title="Radio">
+            <Fragment slot="description">
+              Native radio button with label, error state and disabled support. Radios sharing a{" "}
+              <code class="rounded bg-(--color-bg-surface) px-1">name</code> form one group — wrap
+              them in a <code class="rounded bg-(--color-bg-surface) px-1">&lt;fieldset&gt;</code>{" "}
+              with a <code class="rounded bg-(--color-bg-surface) px-1">&lt;legend&gt;</code>.
+            </Fragment>
+
+            <div class="flex flex-col gap-8 p-6">
+              <fieldset class="flex flex-col gap-3">
+                <legend class="mb-3 text-sm font-medium text-(--color-text-base)">Plan</legend>
+                <Radio name="plan" value="free" label="Free" checked />
+                <Radio name="plan" value="pro" label="Pro" />
+                <Radio name="plan" value="enterprise" label="Enterprise" disabled />
+              </fieldset>
+
+              <Radio
+                name="consent"
+                value="yes"
+                label="I accept the terms"
+                error="Please accept the terms to continue."
+              />
+            </div>
+          </ShowcaseSection>
+
           {/* ── Select ─────────────────────────────────────────────── */}
           <ShowcaseSection id="select" title="Select">
             <Fragment slot="description">
@@ -1376,6 +1405,7 @@ const components = [
                 </p>
                 <div
                   class="flex flex-col gap-3 rounded-xl border border-(--color-border-base) p-5"
+                  role="status"
                   aria-busy="true"
                   aria-label="Loading card"
                 >
@@ -1408,9 +1438,8 @@ const components = [
           {/* ── Spinner ────────────────────────────────────────────── */}
           <ShowcaseSection id="spinner" title="Spinner">
             <Fragment slot="description">
-              SVG arc spinner with{" "}
-              <code class="rounded bg-(--color-bg-surface) px-1">animate-spin</code>. Inherits color
-              via <code class="rounded bg-(--color-bg-surface) px-1">currentColor</code> — wrap in a
+              Animated line-md loading icon. Inherits color via{" "}
+              <code class="rounded bg-(--color-bg-surface) px-1">currentColor</code> — wrap in a
               colored parent or override with a text-color class.
             </Fragment>
 
@@ -1577,22 +1606,22 @@ const components = [
                 <tbody>
                   <tr>
                     <td>astro</td>
-                    <td data-align="right">7.0.6</td>
+                    <td data-align="right">{versionOf("astro")}</td>
                     <td>MIT</td>
                   </tr>
                   <tr>
                     <td>tailwindcss</td>
-                    <td data-align="right">4.3.2</td>
+                    <td data-align="right">{versionOf("tailwindcss")}</td>
                     <td>MIT</td>
                   </tr>
                   <tr>
                     <td>typescript</td>
-                    <td data-align="right">5.x</td>
+                    <td data-align="right">{versionOf("typescript")}</td>
                     <td>Apache-2.0</td>
                   </tr>
                   <tr>
                     <td>prettier</td>
-                    <td data-align="right">3.9.4</td>
+                    <td data-align="right">{versionOf("prettier")}</td>
                     <td>MIT</td>
                   </tr>
                 </tbody>
@@ -1720,6 +1749,28 @@ const components = [
                     Same props as the underline variant above.
                   </div>
                 </Tabs>
+              </div>
+
+              <div class="flex flex-col gap-3">
+                <p class="text-xs font-semibold tracking-wider text-(--color-text-muted) uppercase">
+                  Repeated instances
+                </p>
+
+                <p class="text-sm text-(--color-text-muted)">
+                  Tabs with the same ids on one page stay independent.
+                </p>
+
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2" data-testid="twin-tabs">
+                  {["First", "Second"].map((name) => (
+                    <Tabs
+                      variant="pill"
+                      tabs={[
+                        { id: "twin-a", label: `${name} A`, render: TabsDynamicPanelA },
+                        { id: "twin-b", label: `${name} B`, render: TabsDynamicPanelB },
+                      ]}
+                    />
+                  ))}
+                </div>
               </div>
 
               <div class="flex flex-col gap-3">
@@ -2047,6 +2098,16 @@ const components = [
           fullWidth
         />
         <Input name="modal-bio" label="Bio" placeholder="Tell us about yourself…" fullWidth />
+        <Dropdown label="Visibility options">
+          <Button slot="trigger" variant="secondary" size="sm">
+            Visibility
+          </Button>
+          {["Public", "Private"].map((label) => (
+            <a href="#modal" class="block rounded-lg px-3 py-2 text-sm text-(--color-text-base)">
+              {label}
+            </a>
+          ))}
+        </Dropdown>
       </div>
       <Button slot="footer" variant="secondary" data-modal-close>
         Cancel
@@ -2183,7 +2244,7 @@ const components = [
     initSidebarNav()
   </script>
   <script>
-    const messages: Record<string, string> = {
+    const messages = {
       info: "Here is some useful information.",
       success: "Your changes have been saved.",
       warning: "Please review before continuing.",
@@ -2192,30 +2253,18 @@ const components = [
 
     document.querySelectorAll<HTMLElement>("[data-toast]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const variant = btn.dataset.toast as "info" | "success" | "warning" | "error"
-        ;(window as unknown as Record<string, (msg: string, opts: object) => void>).toast?.(
-          messages[variant],
-          { variant }
-        )
+        const variant = btn.dataset.toast as keyof typeof messages
+        window.toast(messages[variant], { variant })
       })
     })
 
     document.getElementById("toast-undo-trigger")?.addEventListener("click", () => {
-      ;(
-        window as unknown as {
-          toast: (msg: string, opts: object) => void
-        }
-      ).toast?.("Row deleted.", {
+      window.toast("Row deleted.", {
         variant: "info",
         duration: 6000,
         action: {
           label: "Undo",
-          onClick: () => {
-            ;(window as unknown as Record<string, (msg: string, opts: object) => void>).toast?.(
-              "Delete undone.",
-              { variant: "success" }
-            )
-          },
+          onClick: () => window.toast("Delete undone.", { variant: "success" }),
         },
       })
     })

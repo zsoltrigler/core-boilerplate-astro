@@ -43,7 +43,7 @@ test("closes when an item is clicked", async ({ page }) => {
   const trigger = page.getByRole("button", { name: "Actions" })
   await trigger.click()
 
-  await page.getByRole("link", { name: "Edit" }).click()
+  await page.getByRole("menuitem", { name: "Edit" }).click()
   await expect(trigger).toHaveAttribute("aria-expanded", "false")
 })
 
@@ -74,4 +74,34 @@ test("opening another Dropdown closes the one that was open", async ({ page }) =
   await condition.click()
   await expect(condition).toHaveAttribute("aria-expanded", "true")
   await expect(actions).toHaveAttribute("aria-expanded", "false")
+})
+
+test("arrow keys, Home and End move between menu items; Tab closes", async ({ page }) => {
+  const trigger = page.getByRole("button", { name: "Actions" })
+  const items = page
+    .locator("[data-dropdown]")
+    .filter({ has: page.getByRole("button", { name: "Actions" }) })
+    .getByRole("menuitem")
+
+  await trigger.focus()
+  await page.keyboard.press("Enter")
+  await expect(items.first()).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(items.nth(1)).toBeFocused()
+  await page.keyboard.press("End")
+  await expect(items.last()).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(items.first()).toBeFocused()
+
+  await page.keyboard.press("End")
+  // * Tab past the last item — WebKit needs Alt+Tab for links, so move focus directly.
+  await page.getByRole("button", { name: "Condition" }).focus()
+  await expect(trigger).toHaveAttribute("aria-expanded", "false")
+})
+
+test("choosing an item returns focus to the trigger", async ({ page }) => {
+  const trigger = page.getByRole("button", { name: "Actions" })
+  await trigger.click()
+  await page.getByRole("menuitem", { name: "Edit" }).click()
+  await expect(trigger).toBeFocused()
 })

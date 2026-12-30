@@ -1,5 +1,6 @@
 ---
 import { SITE, SOCIAL_LINKS } from "../../config"
+import { NEW_TAB_ATTRS } from "../../utils/new-tab"
 
 export interface Props {
   class?: string
@@ -34,8 +35,7 @@ const currentYear = new Date().getFullYear()
             <li>
               <a
                 href={link.href}
-                target="_blank"
-                rel="noopener noreferrer"
+                {...NEW_TAB_ATTRS}
                 aria-label={link.label}
                 class="text-(--color-text-muted) transition-colors hover:text-(--color-text-base)"
               >

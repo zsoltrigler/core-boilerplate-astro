@@ -1,5 +1,6 @@
 ---
 import type { HTMLAttributes } from "astro/types"
+import { NEW_TAB_ATTRS, NEW_TAB_LABEL } from "../../utils/new-tab"
 
 // * HTMLAttributes<"div"> is used purely for its attribute set — "div" has no
 //   attributes beyond the global ones (id, data-*, title, etc.), so standard
@@ -47,7 +48,7 @@ const {
   variant = "ghost",
   size = "md",
   newTab = false,
-  newTabLabel = "(opens in a new tab)",
+  newTabLabel = NEW_TAB_LABEL,
   external = false,
   rel,
   disabled = false,
@@ -85,8 +86,7 @@ const base = [
 
 // * Renders as <a> when href is provided, <button> otherwise.
 // ! external always forces a safe rel — it isn't overridable via the rel prop.
-const externalProps =
-  newTab || external ? { target: "_blank", rel: "noopener noreferrer" } : rel ? { rel } : {}
+const externalProps = newTab || external ? NEW_TAB_ATTRS : rel ? { rel } : {}
 // * aria-label overrides the element's content, so the new-tab hint has to be part of the label itself.
 const linkLabel = newTab ? `${label} ${newTabLabel}` : label
 ---

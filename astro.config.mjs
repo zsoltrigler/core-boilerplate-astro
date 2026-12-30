@@ -5,6 +5,7 @@ import sitemap from "@astrojs/sitemap"
 import icon from "astro-icon"
 import { createHash } from "node:crypto"
 import { COLORS, SITE } from "./src/config.ts"
+import { resolveColors } from "./src/lib/color-tokens.ts"
 import { THEME_SCRIPT } from "./src/lib/theme-script.ts"
 import { runContrastChecks } from "./scripts/contrast-check.mjs"
 import { validateConfig } from "./scripts/validate-config.mjs"
@@ -31,7 +32,7 @@ function toKebab(str) {
  * @returns {string}
  */
 function generateColorTokens(colors) {
-  const { dark, ...light } = colors
+  const { light, dark } = resolveColors(colors)
 
   // * @property must list light-mode values as initial-value (the baseline before .dark).
   const propertyDeclarations = Object.entries(light)
@@ -105,7 +106,7 @@ const themeScriptHash = `sha256-${createHash("sha256").update(THEME_SCRIPT).dige
 //     Cloudflare Turnstile → script-src https://challenges.cloudflare.com
 //                          + directives: ["frame-src https://challenges.cloudflare.com"]
 //   A directive listed in `directives` replaces the default for that name — repeat 'self'.
-//   Shiki (markdown code blocks) and <ClientRouter /> are incompatible with this CSP.
+//   <ClientRouter /> is incompatible with this CSP; so is Shiki in Markdown (see below).
 /** @type {import("astro").AstroUserConfig["security"]} */
 const security = {
   csp: {
@@ -160,8 +161,8 @@ export default defineConfig({
 
   security,
 
-  // ! Shiki (Astro's default highlighter) emits inline style="" per token and is
-  //   incompatible with this CSP. Core ships no Markdown, so it is off; a project
+  // ! Shiki (Astro's default highlighter) emits inline style="" per token, which Astro's
+  //   CSP does not support for Markdown. Core ships no Markdown, so it is off; a project
   //   with code blocks should use `syntaxHighlight: "prism"` (class-based, CSP-safe).
   markdown: { syntaxHighlight: false },
 
@@ -169,6 +170,9 @@ export default defineConfig({
     // * Order matters: colorTokensPlugin must run before tailwindcss
     //   so the generated @theme block is visible to Tailwind at build time.
     plugins: [colorTokensPlugin(), tailwindcss()],
+    // * A taken port is an error, never a silent jump to the next one (which could be another
+    //   project's, or the test server's — see scripts/test-server.mjs).
+    server: { strictPort: true },
     build: {
       // * Disable CSS code splitting so all Tailwind utilities land in a single
       //   stylesheet — prevents component CSS chunks from becoming render-blocking

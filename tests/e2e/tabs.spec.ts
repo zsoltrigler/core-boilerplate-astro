@@ -48,3 +48,33 @@ test("Home/End jump to the first/last tab", async ({ page }) => {
   await page.keyboard.press("Home")
   await expect(overviewTab).toBeFocused()
 })
+
+test("only the selected tab is in the Tab order", async ({ page }) => {
+  const tablist = page.getByRole("tablist").first()
+  await expect(tablist.locator("[tabindex='0']")).toHaveText("Overview")
+  await tablist.getByRole("tab", { name: "Overview" }).focus()
+  await page.keyboard.press("ArrowRight")
+  await expect(tablist.locator("[tabindex='0']")).toHaveText("Usage")
+  await expect(tablist.locator("[tabindex='-1']")).toHaveCount(2)
+})
+
+test("Home/End don't scroll the page", async ({ page }) => {
+  await page.getByRole("tab", { name: "Overview" }).focus()
+  const before = await page.evaluate(() => window.scrollY)
+  await page.keyboard.press("End")
+  await page.keyboard.press("Home")
+  await page.waitForTimeout(400) // * Smooth scrolling would still be under way.
+  expect(await page.evaluate(() => window.scrollY)).toBe(before)
+})
+
+test("instances with identical tab ids work independently", async ({ page }) => {
+  const twins = page.getByTestId("twin-tabs")
+  await twins.getByRole("tab", { name: "Second B" }).click()
+
+  await expect(twins.getByRole("tab", { name: "First A" })).toHaveAttribute("aria-selected", "true")
+  await expect(twins.getByRole("tabpanel")).toHaveCount(2)
+  const ids = await page.locator("[id]").evaluateAll((els) => els.map((el) => el.id))
+  expect(ids.filter((id) => /^(tab|panel)-/.test(id))).toEqual([
+    ...new Set(ids.filter((id) => /^(tab|panel)-/.test(id))),
+  ])
+})

@@ -24,7 +24,8 @@ const {
 const variants: Record<string, string> = {
   default: "bg-(--color-bg-surface) border border-(--color-border-base) text-(--color-text-muted)",
   primary:
-    "bg-(--color-bg-base) dark:bg-(--color-brand-primary)/10 border border-(--color-brand-primary) text-(--color-brand-primary)",
+    // dup-ok: a meglévő badge-fátyol, csak a szöveg tokenje változott
+    "bg-(--color-bg-base) dark:bg-(--color-brand-primary)/10 border border-(--color-brand-primary) text-(--color-brand-primary-text)",
   success:
     "bg-(--color-bg-base) dark:bg-(--color-status-success)/10 border border-(--color-status-success) text-(--color-status-success)",
   warning:

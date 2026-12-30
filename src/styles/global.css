@@ -186,15 +186,15 @@
   :root {
     --shiki-foreground: var(--color-text-base);
     --shiki-background: transparent;
-    --shiki-token-keyword: var(--color-brand-secondary);
+    --shiki-token-keyword: var(--color-brand-secondary-text);
     --shiki-token-string: var(--color-status-success);
     --shiki-token-string-expression: var(--color-status-success);
     --shiki-token-comment: var(--color-text-muted);
-    --shiki-token-constant: var(--color-brand-accent);
+    --shiki-token-constant: var(--color-brand-accent-text);
     --shiki-token-parameter: var(--color-text-base);
-    --shiki-token-function: var(--color-brand-primary);
+    --shiki-token-function: var(--color-brand-primary-text);
     --shiki-token-punctuation: var(--color-text-muted);
-    --shiki-token-link: var(--color-brand-accent);
+    --shiki-token-link: var(--color-brand-accent-text);
   }
 
   img,

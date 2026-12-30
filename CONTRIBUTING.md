@@ -4,7 +4,7 @@ Thank you for your interest in contributing. This document covers everything you
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) 22+
+- [Node.js](https://nodejs.org/) 22.23.4+, 24.16+ or 26.3+ (see `engines` in `package.json`)
 - [pnpm](https://pnpm.io/) 11+ (`npm install -g pnpm`)
 
 ## Setup
@@ -72,11 +72,11 @@ chore: update Tailwind to v4.1
 - **Template comments** — never use `<!-- -->` inside a component's template (the part after the frontmatter's closing `---`). Astro ships HTML comments verbatim into the rendered page, so anyone opening dev tools or "View Source" sees them. Use the expression form instead — `{/* * note */}` — which is a plain JS comment inside a `{}` expression and compiles away to nothing. `<!-- -->` is only fine inside a frontmatter comment's own example code block (i.e. as text, not as a live comment) and is never fine as an actual template comment, template-level or JS.
 - **Blank lines** — always add a blank line between sibling HTML elements.
 - **Attribute forwarding** — every UI component forwards the global HTML attributes (`id`, `data-*`, `aria-*`, `hidden`, …) to its root element: `Props` extends the matching `HTMLAttributes<…>` and the rest of the props is spread onto the root via `...rest` (form fields forward to the underlying control instead). Attributes a component's own script or semantics depend on (e.g. `data-alert`, `role="alert"`) are spread _after_ `...rest` so they can't be overridden. Don't silently drop extra attributes in a new component.
-- **Icons** — use `astro-icon` with the [line-md](https://icon-sets.iconify.design/line-md/) set (`<Icon name="line-md:..." />` from `"astro-icon/components"`). Never hand-write inline `<svg>` markup for a new icon; only fall back to a raw SVG string when the icon must be inserted at runtime via plain DOM APIs (e.g. `Toast.astro`'s dismiss icons), since `<Icon>` only resolves at build time.
+- **Icons** — use `astro-icon` with the [line-md](https://icon-sets.iconify.design/line-md/) set (`<Icon name="line-md:..." />` from `"astro-icon/components"`). Never hand-write inline `<svg>` markup for a new icon; only fall back to a raw SVG string when the icon must be inserted at runtime via plain DOM APIs (e.g. `Toast.astro`'s variant icons), since `<Icon>` only resolves at build time.
 
 ## Colors and design tokens
 
-Edit colors **only** in `src/config.ts`. They are injected into CSS at build time — never edit the generated `@theme` block in `global.css` directly. Never hardcode a color anywhere else, including named Tailwind colors (`bg-white`, `bg-black`) and `rgba()`/hex literals — even UI chrome like the modal backdrop scrim goes through a token (`COLORS.overlay`).
+Edit colors **only** in `src/config.ts`. They are injected into CSS at build time — never edit the generated `@theme` block in `global.css` directly. Brand color used as **text** uses the `…-text` token (`text-(--color-brand-primary-text)`), never the fill color. Never hardcode a color anywhere else, including named Tailwind colors (`bg-white`, `bg-black`) and `rgba()`/hex literals — even UI chrome like the modal backdrop scrim goes through a token (`COLORS.overlay`).
 
 `COLORS.dark` is optional — single-theme templates can omit it entirely (pair with `SITE.singleTheme = true`, which skips the FOUC-prevention script and dark `theme-color` meta in `BaseLayout.astro`, and puts `class="single-theme"` on `<html>`). That class switches off the global 0.2s light/dark colour transition on `*` (plus the `--grid-line` and `html.theme-switching` rules) in `global.css` — with a single theme they would only delay every hover/state change. Components' own Tailwind `transition-*` utilities and the `prefers-reduced-motion` rule are unaffected; two-theme templates behave exactly as before. If you touch `scripts/contrast-check.mjs`, keep dark-mode pairs guarded behind a `COLORS.dark` check so it doesn't crash for single-theme configs.
 
@@ -119,7 +119,9 @@ To right- or center-align an individual header/cell (e.g. a numeric column, or a
 
 ## Opening Modal/Drawer from code, and Dropdown `closeOnSelect`
 
-`Modal.astro` and `Drawer.astro` share the same three ways to open, all routed through one internal `open…()` function per component (so scroll-locking can't drift between them):
+Everything Modal and Drawer share (opening, backdrop click, scroll lock, focus return) lives in `src/utils/dialog.ts`; change it there, not in the components.
+
+`Modal.astro` and `Drawer.astro` share the same three ways to open, all routed through one `open()` in `src/utils/dialog.ts`:
 
 - **Trigger** — `data-modal-open="<id>"` / `data-drawer-open="<id>"` on any element.
 - **`openOnLoad` prop** — opens on page load. Use it when the server decides the panel should be visible, e.g. a "Added to cart" drawer after a POST → redirect.
@@ -129,9 +131,12 @@ To right- or center-align an individual header/cell (e.g. a numeric column, or a
 
 ## Testing
 
+- **Test port** — Playwright and Lighthouse never use the dev server: `scripts/test-server.mjs` (the one source) serves them on the `dev` script's port + 1 (`PREVIEW_PORT` overrides), builds first outside CI, and stops with an error if the port is taken.
 - **Vitest** (`pnpm test`) — unit tests for framework-agnostic logic in `src/utils/` (e.g. `aria.ts`, `field-styles.ts`, `field-error.ts`). Add a `*.test.ts` file next to any new pure-logic utility.
-- **Playwright** (`pnpm test:e2e`) — cross-browser (Chromium, Firefox, WebKit) interaction tests, in `tests/e2e/`, for every JS-powered component (`Modal`, `Drawer`, `Dropdown`, `Tabs`, `Toast`, `Combobox`, `ThemeToggle`). These drive the real `/ui` showcase page in a real browser rather than mocking the DOM — Astro's inline component `<script>` blocks rely on native browser APIs (`<dialog>`, focus, `astro:page-load`) that jsdom doesn't faithfully emulate. When you add a new interactive component, add its spec here instead of reaching for Vitest + jsdom.
+- **Playwright** (`pnpm test:e2e`) — cross-browser (Chromium, Firefox, WebKit) interaction tests, in `tests/e2e/`, for every JS-powered component (`Modal`, `Drawer`, `Dropdown`, `Tabs`, `Toast`, `Tooltip`, `Combobox`, `ThemeToggle`, the mobile menu). These drive the real `/ui` showcase page in a real browser rather than mocking the DOM — Astro's component `<script>` blocks rely on native browser APIs (`<dialog>`, popover, focus) that jsdom doesn't faithfully emulate. When you add a new interactive component, add its spec here instead of reaching for Vitest + jsdom.
 - **Width sweeps test the breakpoints, not a fixed step.** A spec that checks layout (overflow, card sizing) across widths uses a `BREAKPOINT_WIDTHS` array following the Tailwind scale — `[320, 390, 639, 640, 767, 768, 1023, 1024, 1279, 1280, 1440]` (sm 640, md 768, lg 1024, xl 1280, each one pixel below and at the breakpoint, plus a small phone, a common phone and a wide desktop). Bugs show up at the switch, so a 20 px-step sweep only adds cost. If a project defines its own breakpoints, add them the same way. Tag such sweeps `{ tag: "@layout" }` so they run on Chromium only (see [CI and Actions minutes](#ci-and-actions-minutes)).
+- **Accessibility** (`tests/e2e/a11y.spec.ts`) — axe (WCAG A/AA) over every page in light and dark, plus hover, open Modal and Dropdown states. Add a new interactive state there when a component gets one.
+- **Unused code** — `pnpm check:unused` (Knip, `knip.json`). Everything under `components/{global,layout,sections,ui}` counts as used, so a reusable component without a demo is never flagged for deletion.
 - Both suites run in CI (see [CI and Actions minutes](#ci-and-actions-minutes) for which browsers run where). Run `pnpm exec playwright install --with-deps chromium firefox webkit` once locally before your first `pnpm test:e2e`.
 
 ## CI and Actions minutes
@@ -140,7 +145,7 @@ CI is economical by default, because private downstream repos pay for Actions mi
 
 | Event                                         | What runs                                                                                                                                                               |
 | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pull request                                  | Lint, type-check, unit tests, build, e2e on **Chromium**. Escalates by changed paths (see below). Draft PRs are skipped until "ready for review".                       |
+| Pull request                                  | Lint, unused code, type-check, unit tests, build, e2e on **Chromium**. Escalates by changed paths (see below). Draft PRs are skipped until "ready for review".          |
 | Push to `main`                                | **Nothing** if the same file tree is already green on the merged PR, or the push only bumps the version files. Otherwise everything: full e2e matrix and Lighthouse CI. |
 | Weekly (Monday)                               | Full e2e matrix and Lighthouse CI on `main`, unless this exact tree already had a full green run.                                                                       |
 | Release PR (`release-please--*` branch)       | **Nothing** — the job reports success without running any step.                                                                                                         |
@@ -163,7 +168,7 @@ Other details:
     A failed, cancelled, missing or still-running run keeps `CI gate` from passing. Its run summary lists every check as **passed**, **skipped (with the reason)** or **failed**, so a skipped check can never be mistaken for a passed one. Results belong to the commit the run started for: a new push (including an automatic fix) starts a new run, and the old results do not count.
 - **Branch protection:** require the `CI gate` check on `main` (Settings → Branches → Protect main → required status checks; it replaces the older "Type check & build").
 - **One run per PR** — a new push cancels the older PR run. Runs for pushes to `main` are never cancelled or replaced, and neither is the Release Please workflow.
-- **Docs-only PRs** (Markdown, `docs/`, `research_notes/`, `reports/`, `references/`) skip all steps. Markdown under `src/` or `public/` still counts as code, since it can be site content. The skip happens inside the job, and `CI gate` reports it as "skipped — docs-only change", so the required check still reports and never hangs as "pending".
+- **Docs-only PRs** (Markdown, `docs/`, `research_notes/`, `reports/`) skip all steps. Markdown under `src/` or `public/` still counts as code, since it can be site content. The skip happens inside the job, and `CI gate` reports it as "skipped — docs-only change", so the required check still reports and never hangs as "pending".
 - **Release PRs** are skipped the same way, but only when the PR touches nothing except `CHANGELOG.md`, `.release-please-manifest.json` and `package.json`, and the `package.json` diff is only the `"version"` line — the branch name alone is never trusted (fork PRs can pick any name). The job succeeds, so the auto-merge (`gh pr merge --auto`, or a `workflow_run`-triggered merge that checks for a `success` conclusion) still fires. After the merge, the push to `main` runs nothing either (same version-only check).
 - **Image cache:** the job caches `node_modules/.astro/assets` (Astro's optimised-image cache) with `actions/cache`. The key is the OS, the installed Astro version and a hash of `src/assets/**`, `public/**`, `astro.config.mjs` and `pnpm-lock.yaml`; `restore-keys` falls back to the newest cache for the same Astro version, so a changed asset only re-encodes that asset. On a hit the build logs `(reused cache entry)` instead of re-encoding — a project with hundreds of images saves minutes per run. The cache is split into `actions/cache/restore` + `actions/cache/save`, and the save step runs with `if: always()` (skipped on an exact-key hit), so the already-encoded images are stored even when the build fails or hits the job timeout — plain `actions/cache` only saves after a successful job, so a cold build that timed out would leave the next run cold again. The job's `timeout-minutes` is 40, which leaves room for a cold build, all three browsers and Lighthouse.
 - **Host image cache (any provider):** the build cannot keep `node_modules/.astro/assets` between builds by itself — only the host's build cache can (GitHub Actions: the `actions/cache` step above; Cloudflare Workers Builds: the trigger's **Build cache** switch; Vercel and Netlify: their own build cache). Without it every build re-encodes every image (minutes instead of seconds). `scripts/image-cache-notice.mjs` (`imageCacheNotice()` in `astro.config.mjs`) logs a warning at the end of the build when `CI`, `WORKERS_CI`, `VERCEL` or `NETLIFY` is set, Astro's `cacheDir/assets` was missing or empty at build start **and** images were encoded during the build (a project without optimised images stays silent). It only warns — the build never fails — and a local build never says anything.
@@ -178,7 +183,7 @@ When GitHub Actions cannot start because of a billing problem (a spending limit 
 
 - **When it applies:** only when every failing check run on the PR's head commit carries the billing annotation ("spending limit" / "payments have failed"). A failing test, an unknown failure, a missing annotation or a still-running check never qualifies.
 - **What must be true locally:** every check the CI would require for _this_ PR passes on the exact commit being merged — lint, type-check, unit tests, build and Chromium e2e, plus Firefox + WebKit and Lighthouse where the change's classification asks for them (the same `relevant_files` / `classify` functions in `ci.yml`, read from the file, so CI and local cannot drift). Every stored result — the full base line (lint, type-check, unit tests, formatting, duplication, contrast, config, build) as well as each browser run and Lighthouse — is reused only when the content hash **and** the environment (OS, Node major, pnpm version; for Lighthouse also the local Chrome version) match, so identical file content in a changed environment is never accepted on its own; a failure invalidates the stored result; only missing or invalid checks re-run.
-- **If a required check cannot run locally** (missing browser, port 4321 busy), the procedure stops and puts the gap in front of the maintainer; nothing is downloaded or skipped silently.
+- **If a required check cannot run locally** (missing browser, test port busy), the procedure stops and puts the gap in front of the maintainer; nothing is downloaded or skipped silently.
 - **The summary** names the verified commit, each result (passed now / reused / failed / not required) and the real local-vs-CI differences (OS, Node version, Playwright, the CI testing the merge result while local tests the PR head). The skipped CI is shown as **not run**, never as passed — no status is faked.
 - **Merging** happens only after the maintainer has seen the results and explicitly approved; it is never automatic, whatever the PR type. Publishing is a separate decision under the project's own rules, and is followed by a short smoke check of the deployed version.
 - **GitHub protection stays on, with one PR-only exception that is actually configured.** The ruleset **Protect main** (pull request required, `CI gate` required, no deletion, no force push) has a single bypass actor: the **repository admin role with mode "Pull requests only"** — usable solely when merging a PR, still blocked for direct pushes, and recorded in the audit log. **GitHub does not check the billing reason or the approval:** the bypass is a permission, nothing more. That the exception is used only for a verified billing failure, only after the local results were shown, and only with the maintainer's explicit approval is guaranteed by the workflow (`merge-gate.sh` verifies the billing annotation on every failing check and always returns manual for it, `ci-local.sh` runs and reports the verification, and the merge itself waits for the maintainer's explicit word), not by the GitHub permission. Alternatives, if the bypass is ever not wanted: fix the billing problem or raise the spending limit; temporarily relaxing the ruleset is **not** done automatically, because it removes the protection for everything.
@@ -188,7 +193,8 @@ When GitHub Actions cannot start because of a billing problem (a spending limit 
 - **CSP** is on by default (`security.csp` in `astro.config.mjs`). Astro hashes every bundled script and style and emits the policy as a `<meta>` tag, so it is **only active in `pnpm build` / `pnpm preview`** — `pnpm dev` does not enforce it. Check a CSP change against a production build, with the browser console open; `tests/e2e/csp.spec.ts` loads each page from the build and fails on any CSP violation.
 - **Adding an external origin** (analytics, web-font host, embeds, Cloudflare Turnstile): add it to the matching directive in `astro.config.mjs` — scripts to `scriptDirective.resources`, everything else (`font-src`, `frame-src`, `connect-src`, …) to `directives`, where an entry for a name replaces the default, so repeat `'self'`. A Turnstile widget needs `https://challenges.cloudflare.com` in both `script-src` and `frame-src`. The config has a commented example.
 - **Inline code:** a bundled `<script>` block is hashed automatically. An `is:inline` script, an inline event handler (`onclick=`) or a `set:html` script is not and will be blocked — move it into a bundled `<script>`. Inline `style=""` attributes are allowed (`style-src-attr 'unsafe-inline'`); `<style>` elements stay hashed. The theme script is the one exception: see `src/lib/theme-script.ts`.
-- **Incompatible with this CSP:** Shiki syntax highlighting (inline styles per token — use `syntaxHighlight: "prism"`) and Astro's `<ClientRouter />`.
+- **Shiki** colors each token with a `style=""` attribute. The `<Code>` component with the CSS-variables theme (homepage) works because `style-src-attr` allows attributes; Markdown highlighting stays off (`syntaxHighlight: false`) — use `"prism"` for Markdown code blocks.
+- **Incompatible with this CSP:** Astro's `<ClientRouter />`.
 - **Static headers** are defined once in `src/lib/security-headers.ts` and rendered into `public/_headers` (Cloudflare Pages, Netlify) and `vercel.json` (`headers`). Other hosts need the same list in their own format. After editing the list, regenerate both files — `pnpm test` shows the expected output when they drift.
 - **HSTS** (`Strict-Transport-Security`) is not set in code: enable it in the hosting or DNS-zone settings (Cloudflare: SSL/TLS → Edge Certificates → HSTS; Vercel and Netlify send it on their own domains by default), and only once HTTPS works on every subdomain.
 
@@ -205,18 +211,19 @@ When GitHub Actions cannot start because of a billing problem (a spending limit 
 ```
 src/
 ├── components/
-│   ├── global/     # Header, Footer, ThemeToggle
+│   ├── global/     # Header, Footer, ThemeToggle, PageAccent
 │   ├── layout/     # Section, Container
 │   ├── sections/   # Page sections composed from ui/ + layout/ primitives
 │   └── ui/         # Accordion, Alert, Avatar, Badge, Breadcrumb, Button,
 │                   # Card, Checkbox, CodeWindow, Combobox, Divider, Drawer,
-│                   # Dropdown, FormField, IconButton, Input, Modal,
-│                   # Pagination, Progress, Select, Skeleton, Spinner,
-│                   # Stepper, Table, Tabs, Textarea, Toast, Toggle, Tooltip
+│                   # Dropdown, EmptyState, FormField, IconButton, Input, Modal,
+│                   # Pagination, Progress, Radio, Select, Skeleton, Spinner,
+│                   # StatTile, Stepper, Table, Tabs, Textarea, Toast, Toggle, Tooltip
 ├── layouts/        # BaseLayout.astro
 ├── pages/          # index.astro, ui.astro, 404.astro
 ├── styles/         # global.css
-├── utils/          # aria.ts, field-styles.ts — shared helpers for form components
+├── lib/            # build-time and server-side modules (security headers, color tokens)
+├── utils/          # shared helpers for components (aria, field styles, dialog, unique ids, new-tab)
 └── config.ts       # single source of truth for all site config
 ```
 

@@ -1,0 +1,17 @@
+---
+// * The brand bar and soft radial glow behind a page's opening block. The parent
+//   needs `relative overflow-hidden`; put the content above it with `relative z-10`.
+export interface Props {
+  /** radial-gradient shape and position, e.g. "60% 60% at 50% 50%". */
+  ellipse: string
+}
+
+const { ellipse } = Astro.props
+---
+
+<div class="absolute inset-x-0 top-0 h-1 bg-(--color-brand-primary)"></div>
+
+<div
+  class="pointer-events-none absolute inset-0"
+  style={`background: radial-gradient(ellipse ${ellipse}, color-mix(in srgb, var(--color-brand-primary) 10%, transparent) 0%, transparent 70%);`}
+></div>
