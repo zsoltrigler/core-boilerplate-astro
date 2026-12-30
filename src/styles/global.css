@@ -233,3 +233,13 @@
     color: color-mix(in srgb, var(--color-brand-primary) 20%, transparent);
   }
 }
+
+/* * Soft radial brand glow behind a page's opening block — see PageAccent.astro,
+     which sets --glow-ellipse (shape and position). */
+@utility page-glow {
+  background: radial-gradient(
+    ellipse var(--glow-ellipse),
+    color-mix(in srgb, var(--color-brand-primary) 10%, transparent) 0%,
+    transparent 70%
+  );
+}
