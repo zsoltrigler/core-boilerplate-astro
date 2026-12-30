@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.2.1](https://github.com/zsoltrigler/core-boilerplate-astro/compare/core-boilerplate-v2.2.0...core-boilerplate-v2.2.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* remediate audit findings in components, accessibility, tooling and dependencies ([#332](https://github.com/zsoltrigler/core-boilerplate-astro/issues/332)) ([4ed5f7d](https://github.com/zsoltrigler/core-boilerplate-astro/commit/4ed5f7dfd0491063886ec94c273c43a4ff57b8eb))
+
 ## [2.2.0](https://github.com/zsoltrigler/core-boilerplate-astro/compare/core-boilerplate-v2.1.0...core-boilerplate-v2.2.0) (2026-11-27)
 
 
