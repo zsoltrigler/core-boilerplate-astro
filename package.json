@@ -28,9 +28,9 @@
     "@astrojs/sitemap": "^3.7.8",
     "@iconify-json/line-md": "^1.2.16",
     "@tailwindcss/vite": "^4.3.5",
-    "astro": "^7.5.3",
+    "astro": "^7.5.4",
     "astro-icon": "^1.2.0",
-    "shiki": "^4.8.2",
+    "shiki": "^4.8.3",
     "tailwindcss": "^4.3.5",
     "zod": "^4.6.7"
   },
@@ -50,7 +50,7 @@
     "prettier-plugin-astro": "^1.1.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.77.0",
+    "typescript-eslint": "^8.79.0",
     "vitest": "^5.1.2",
     "wcag-contrast": "^3.0.0"
   },
